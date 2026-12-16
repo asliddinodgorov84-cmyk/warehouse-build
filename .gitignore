@@ -1,0 +1,39 @@
+# Secrets and local env — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Cookies / session dumps
+*cookies*
+cookies.txt
+admin_cookies.txt
+boss_cookies.txt
+
+# Local databases and dumps
+*.db
+*.sqlite
+*.sqlite3
+*.sql.gz
+backups/
+*.bak
+*.backup
+
+# Node / build artifacts
+node_modules/
+web-boss/node_modules/
+web-boss/dist/
+dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
+.cursor/
+
+# Local test noise
+coverage/
+tmp/
+.temp/

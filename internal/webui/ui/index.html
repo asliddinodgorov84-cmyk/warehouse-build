@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1280">
+  <title>Склад — оператор</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div id="login" class="login">
+    <form id="login-form">
+      <p class="mark">Склад</p>
+      <h1>Вход оператора</h1>
+      <label>Имя<input name="username" autocomplete="username" value="admin" required></label>
+      <label>Пароль<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Войти</button>
+      <p id="login-error" class="error" hidden></p>
+    </form>
+  </div>
+
+  <div id="desk" hidden>
+    <header>
+      <strong>Склад</strong>
+      <input id="search" type="search" placeholder="Поиск: документ, товар, контрагент, причина…  (/)" autocomplete="off">
+      <span id="who"></span>
+      <button id="logout" type="button">Выйти</button>
+    </header>
+    <nav>
+      <button data-view="stock" type="button">1 Остатки</button>
+      <button data-view="receipt" type="button">2 Приход</button>
+      <button data-view="sale" type="button">3 Продажа</button>
+      <button data-view="debt" type="button">4 Долг</button>
+      <button data-view="loader" type="button">5 Грузчик</button>
+      <button data-view="audit" type="button">6 Журнал</button>
+    </nav>
+    <main id="main"></main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

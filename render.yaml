@@ -1,0 +1,27 @@
+# Free-tier friendly blueprint for warehouse-build (Go API + boss web + Postgres).
+# This project is Go, not Python — there is no requirements.txt.
+databases:
+  - name: warehouse-db
+    plan: free
+
+services:
+  - type: web
+    name: warehouse-boss
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      # PORT is injected by Render automatically — do not hardcode it
+      - key: LOGIN_PASSWORD
+        sync: false
+      - key: PUSH_PROVIDER
+        value: record
+      - key: STATIC_DIR
+        value: /app/static
+      - key: DB_SSLMODE
+        value: require
+      - key: DATABASE_URL
+        fromDatabase:
+          name: warehouse-db
+          property: connectionString

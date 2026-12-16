@@ -1,0 +1,157 @@
+package config
+
+import (
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Server        ServerConfig
+	Database      DatabaseConfig
+	Push          PushConfig
+	Worker        WorkerConfig
+	LoginPassword string
+}
+
+type ServerConfig struct {
+	Host string
+	Port string
+}
+
+type DatabaseConfig struct {
+	Host     string
+	Port     int
+	User     string
+	Password string
+	Name     string
+	SSLMode  string
+	PoolSize int
+}
+
+type PushConfig struct {
+	Provider   string // "firebase", "onesignal", "telegram", "mock"
+	APIKey     string
+	AppID      string
+	TelegramBotToken string
+	TelegramChatID   string
+	OperatorPhone    string
+}
+
+type WorkerConfig struct {
+	DebtCheckInterval time.Duration
+	BatchSize         int
+}
+
+func Load() *Config {
+	// Render and most PaaS inject PORT. Prefer it over SERVER_PORT.
+	port := getEnv("PORT", "")
+	if port == "" {
+		port = getEnv("SERVER_PORT", "8080")
+	}
+
+	db := DatabaseConfig{
+		Host:     getEnv("DB_HOST", "localhost"),
+		Port:     getEnvInt("DB_PORT", 5432),
+		User:     getEnv("DB_USER", "postgres"),
+		Password: getEnv("DB_PASSWORD", "postgres"),
+		Name:     getEnv("DB_NAME", "warehouse"),
+		SSLMode:  getEnv("DB_SSLMODE", "disable"),
+		PoolSize: getEnvInt("DB_POOL_SIZE", 20),
+	}
+	if raw := os.Getenv("DATABASE_URL"); raw != "" {
+		if parsed, err := parseDatabaseURL(raw); err == nil {
+			db = *parsed
+			db.PoolSize = getEnvInt("DB_POOL_SIZE", 20)
+		}
+	}
+
+	// LOGIN_PASSWORD must come from the environment on hosted deploys.
+	// Local default stays "password" only when nothing is set.
+	loginPassword := os.Getenv("LOGIN_PASSWORD")
+	if loginPassword == "" && os.Getenv("PORT") == "" && os.Getenv("RENDER") == "" {
+		loginPassword = "password"
+	}
+
+	return &Config{
+		Server: ServerConfig{
+			Host: getEnv("SERVER_HOST", "0.0.0.0"),
+			Port: port,
+		},
+		Database: db,
+		Push: PushConfig{
+			Provider:         getEnv("PUSH_PROVIDER", "record"),
+			APIKey:           getEnv("PUSH_API_KEY", ""),
+			AppID:            getEnv("PUSH_APP_ID", ""),
+			TelegramBotToken: getEnv("TELEGRAM_BOT_TOKEN", ""),
+			TelegramChatID:   getEnv("TELEGRAM_CHAT_ID", ""),
+			OperatorPhone:    getEnv("OPERATOR_PHONE", ""),
+		},
+		Worker: WorkerConfig{
+			DebtCheckInterval: getEnvDuration("DEBT_CHECK_INTERVAL", 1*time.Minute),
+			BatchSize:         getEnvInt("WORKER_BATCH_SIZE", 100),
+		},
+		LoginPassword: loginPassword,
+	}
+}
+
+func parseDatabaseURL(raw string) (*DatabaseConfig, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	password, _ := u.User.Password()
+	host := u.Hostname()
+	port := 5432
+	if u.Port() != "" {
+		if p, err := strconv.Atoi(u.Port()); err == nil {
+			port = p
+		}
+	}
+	name := strings.TrimPrefix(u.Path, "/")
+	ssl := u.Query().Get("sslmode")
+	if ssl == "" {
+		ssl = "require"
+	}
+	return &DatabaseConfig{
+		Host:     host,
+		Port:     port,
+		User:     u.User.Username(),
+		Password: password,
+		Name:     name,
+		SSLMode:  ssl,
+	}, nil
+}
+
+func (c *DatabaseConfig) DSN() string {
+	return "postgres://" + c.User + ":" + c.Password + "@" + c.Host + ":" +
+		strconv.Itoa(c.Port) + "/" + c.Name + "?sslmode=" + c.SSLMode +
+		"&pool_max_conns=" + strconv.Itoa(c.PoolSize)
+}
+
+func getEnv(key, defaultVal string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return defaultVal
+}
+
+func getEnvInt(key string, defaultVal int) int {
+	if v := os.Getenv(key); v != "" {
+		if i, err := strconv.Atoi(v); err == nil {
+			return i
+		}
+	}
+	return defaultVal
+}
+
+func getEnvDuration(key string, defaultVal time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
+		}
+	}
+	return defaultVal
+}
