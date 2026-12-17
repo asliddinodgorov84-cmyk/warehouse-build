@@ -112,6 +112,17 @@ export async function login(username: string, password: string) {
   return payload as { token: string; user: BossUser };
 }
 
+/** Uzbek speech from the server voice (uz-UZ-SardorNeural); text is in Uzbek Latin. */
+export async function speechAudio(token: string, text: string) {
+  const response = await fetch(`${API}/api/v1/tts?q=${encodeURIComponent(text)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok || !String(response.headers.get('content-type') || '').startsWith('audio/')) {
+    throw new Error('tts');
+  }
+  return response.blob();
+}
+
 export async function deliverReport(token: string, text: string) {
   const body = await request('/reports', token, {
     method: 'POST',

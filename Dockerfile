@@ -19,7 +19,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o warehouse-server 
 
 FROM alpine:3.20
 WORKDIR /app
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata python3 py3-pip \
+ && pip install --no-cache-dir --break-system-packages edge-tts==7.4.2
 COPY --from=builder /app/warehouse-server .
 COPY --from=web /web/dist /app/static
 COPY warehouse_schema.sql /app/warehouse_schema.sql

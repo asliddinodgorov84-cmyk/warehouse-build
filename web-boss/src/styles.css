@@ -630,7 +630,25 @@ tr.low td:first-child { font-weight: 700; }
   cursor: pointer;
 }
 .assist form button[type='submit'] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.assist-mic.on { background: var(--accent); color: var(--accent-text); }
+.assist-head-acts { display: flex; gap: 6px; align-items: center; }
+.assist-head-acts .btn { display: inline-flex; gap: 6px; align-items: center; }
+.assist form .assist-mic { display: inline-flex; gap: 6px; align-items: center; }
+.assist form .assist-mic.on {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 0 var(--line-strong);
+  animation: mic-ring 1.4s var(--ease) infinite;
+}
+.assist-rec {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: mic-dot 1s ease-in-out infinite;
+}
+@keyframes mic-ring { 0% { box-shadow: 0 0 0 0 var(--line-strong); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes mic-dot { 50% { opacity: 0.25; } }
 .assist-confirm {
   display: grid;
   gap: 10px;

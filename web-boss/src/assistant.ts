@@ -1,7 +1,7 @@
 import { Desk, Row, get, list } from './api';
 import type { Lang } from './i18n';
 import { withoutScenario } from './scenarioFilter';
-import { bags, bagsPerTon, dayKey, localDay, money, tons } from './pages/format';
+import { bags, bagsPerTon, dayKey, localDay, money } from './pages/format';
 import { lastPriceTon } from './pages/Sales';
 import { debtLeft } from './pages/Overview';
 
@@ -65,6 +65,20 @@ export function language(question: string, fallback: Lang): Lang {
 const phrases = {
   ru: {
     greet: 'Ассалому алейкум! Я Ёрдамчи. Спросите про остаток, продажи, долги или отчёт. Чтобы записать продажу, напишите, например: «продал 10 мешков М400 Рустаму в долг».',
+    welcome: 'Ассалому алейкум, чем могу помочь?',
+    voiceMissing: 'Голос сейчас недоступен, ответы будут только текстом.',
+    todayTitle: 'Отчёт за сегодня, {date}.',
+    todaySold: 'Сегодня продано {bags} мешк. цемента, это {tons} т: {n} продаж на {sum} сум.',
+    todayNone: 'Сегодня продаж ещё не было.',
+    todayCredit: 'Из них в долг — {sum} сум.',
+    todayNoCredit: 'В долг сегодня не продавали.',
+    todayCash: 'В кассе за сегодня {sum} сум.',
+    todayStock: 'На складе осталось {bags} мешк., это {tons} т.',
+    todayDebtors: 'Должники:',
+    todayDebtor: '{name} должен {sum} сум, обещал вернуть до {due}{late}.',
+    todayDebtorLate: ', просрочено на {d} дн.',
+    todayNoDebtors: 'Должников нет.',
+    todayMore: 'И ещё должников: {n}.',
     help: 'Я умею:\n— показать остаток цемента по маркам, в мешках и тоннах;\n— рассказать о продажах за день, неделю или месяц;\n— показать долги и кто когда обещал вернуть;\n— собрать отчёт с выручкой и прибылью;\n— подсказать, на что обратить внимание;\n— подготовить продажу из текста. Записываю её только после вашего подтверждения.',
     offTopic: 'Я отвечаю только про склад: остатки, приход, продажи, долги и отчёты.',
     bossOnly: 'Это видит только руководитель.',
@@ -118,12 +132,26 @@ const phrases = {
   },
   uz: {
     greet: 'Ассалому алайкум! Мен Ёрдамчиман. Қолдиқ, савдо, қарзлар ёки ҳисобот ҳақида сўранг. Савдони ёзиш учун, масалан, шундай ёзинг: «Рустамга 10 қоп М400 қарзга сотдим».',
+    welcome: 'Ассалому алайкум, сизга қандай ёрдам бера оламан?',
+    voiceMissing: 'Ўзбекча овоз ҳозир мавжуд эмас, жавоблар фақат матн кўринишида бўлади.',
+    todayTitle: 'Бугунги ҳисобот, {date}.',
+    todaySold: 'Бугун {bags} қоп цемент сотилди, бу {tons} тонна: жами {sum} сўмлик {n} та савдо.',
+    todayNone: 'Бугун ҳали савдо бўлмади.',
+    todayCredit: 'Шундан {sum} сўмлиги қарзга берилди.',
+    todayNoCredit: 'Бугун қарзга сотилмади.',
+    todayCash: 'Кассада бугун {sum} сўм бор.',
+    todayStock: 'Омборда {bags} қоп, яъни {tons} тонна цемент қолди.',
+    todayDebtors: 'Қарздорлар:',
+    todayDebtor: '{name} {sum} сўм қарздор, {due} гача тўлаши керак{late}.',
+    todayDebtorLate: ', муддати {d} кун ўтган',
+    todayNoDebtors: 'Қарздорлар йўқ.',
+    todayMore: 'Яна {n} та қарздор бор.',
     help: 'Мен қуйидагиларни биламан:\n— цемент қолдиғини маркалар бўйича, қоп ва тоннада кўрсатаман;\n— кунлик, ҳафталик ёки ойлик савдони айтаман;\n— қарзларни ва ким қачон тўлашга ваъда берганини кўрсатаман;\n— тушум ва фойда билан ҳисобот тузаман;\n— нимага эътибор бериш кераклигини айтаман;\n— матндан савдо тайёрлайман. Уни фақат сиз тасдиқлаганингиздан кейин ёзаман.',
     offTopic: 'Мен фақат омбор ҳақида жавоб бераман: қолдиқ, кирим, савдо, қарзлар ва ҳисоботлар.',
     bossOnly: 'Буни фақат раҳбар кўради.',
     loading: 'Омбор маълумотлари ҳали юкланмоқда.',
     signedOut: 'Тизимга киринг, шунда омбор маълумотлари бўйича жавоб бераман.',
-    failed: 'Маълумотни юклаб бўлмади: {error}',
+    failed: 'Маълумотни юклаб бўлмади, бироздан кейин яна сўранг.',
     unit: 'қоп',
     sum: 'сўм',
     stockHead: 'Омборда ҳозир {bags} қоп, {tons} тонна бор.',
@@ -254,11 +282,24 @@ function periodIn(text: string, fallback: Period['key'] = 'periodToday'): Period
   return { from: localDay(), to: localDay(), key: 'periodToday' };
 }
 
-function shortDue(value: unknown) {
+const uzMonths = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+/** Uzbek dates read as «20-декабрь», which the voice turns into «йигирманчи декабрь». */
+function dayText(date: Date, lang: Lang) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return lang === 'uz' ? `${date.getDate()}-${uzMonths[date.getMonth()]}` : `${pad(date.getDate())}.${pad(date.getMonth() + 1)}`;
+}
+
+function shortDue(value: unknown, lang: Lang) {
   const date = new Date(String(value || ''));
   if (Number.isNaN(date.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return lang === 'uz' ? `${dayText(date, lang)}, соат ${time}` : `${dayText(date, lang)} ${time}`;
+}
+
+/** Tons without trailing zeros: 20,5 rather than 20.500. */
+function tonsText(value: unknown) {
+  return Number(Number(value || 0).toFixed(3)).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
 }
 
 // ---------- numbers in words ----------
@@ -391,12 +432,12 @@ function stockAnswer(desk: Desk, lang: Lang, text: string) {
   const shown = named.length ? named : all;
   const lines = shown.map((brand) => {
     const low = brand.minTon > 0 && brand.ton < brand.minTon ? say(lang, 'stockLow', { min: bags(brand.minTon * brand.perTon) }) : '';
-    return say(lang, 'stockLine', { name: brand.name, bags: bags(brand.ton * brand.perTon), tons: tons(brand.ton) }) + low;
+    return say(lang, 'stockLine', { name: brand.name, bags: bags(brand.ton * brand.perTon), tons: tonsText(brand.ton) }) + low;
   });
   if (named.length) return lines.join('\n');
   const totalBags = all.reduce((acc, brand) => acc + brand.ton * brand.perTon, 0);
   const totalTon = all.reduce((acc, brand) => acc + brand.ton, 0);
-  return [say(lang, 'stockHead', { bags: bags(totalBags), tons: tons(totalTon) }), ...lines].join('\n');
+  return [say(lang, 'stockHead', { bags: bags(totalBags), tons: tonsText(totalTon) }), ...lines].join('\n');
 }
 
 function salesAnswer(desk: Desk, lang: Lang, text: string) {
@@ -427,7 +468,7 @@ function salesAnswer(desk: Desk, lang: Lang, text: string) {
     else paid += amount;
   }
   const head = say(lang, 'salesHead', {
-    period: label, bags: bags(totalBags), tons: tons(totalTon), sum: money(paid + credit), n: rows.length, paid: money(paid), credit: money(credit),
+    period: label, bags: bags(totalBags), tons: tonsText(totalTon), sum: money(paid + credit), n: rows.length, paid: money(paid), credit: money(credit),
   });
   const lines = [...byBrand.entries()].map(([id, item]) => say(lang, 'salesLine', {
     name: String(productOf(desk, id)?.name || '—'), bags: bags(item.bags), sum: money(item.sum),
@@ -442,7 +483,7 @@ async function debtsAnswer(ctx: AskContext, lang: Lang, text: string) {
     const own = rows.filter((row) => Number(row.buyer_id) === Number(buyer.id));
     if (!own.length) return say(lang, 'debtPersonNone', { name: String(buyer.name) });
     const total = own.reduce((acc, row) => acc + Number(row.remain_money || 0), 0);
-    const lines = own.map((row) => say(lang, 'debtLine', { name: row.product_name || buyer.name, sum: money(row.remain_money), due: shortDue(row.due_at) })
+    const lines = own.map((row) => say(lang, 'debtLine', { name: row.product_name || buyer.name, sum: money(row.remain_money), due: shortDue(row.due_at, lang) })
       + (row.is_overdue ? say(lang, 'debtLate', { d: Number(row.days_late || 0) }) : ''));
     return [say(lang, 'debtPerson', { name: String(buyer.name), sum: money(total) }), ...lines].join('\n');
   }
@@ -450,13 +491,56 @@ async function debtsAnswer(ctx: AskContext, lang: Lang, text: string) {
   const total = rows.reduce((acc, row) => acc + Number(row.remain_money || 0), 0);
   const late = rows.filter((row) => row.is_overdue);
   const sorted = [...late, ...rows.filter((row) => !row.is_overdue)];
-  const lines = sorted.slice(0, 8).map((row) => say(lang, 'debtLine', { name: row.buyer_name, sum: money(row.remain_money), due: shortDue(row.due_at) })
+  const lines = sorted.slice(0, 8).map((row) => say(lang, 'debtLine', { name: row.buyer_name, sum: money(row.remain_money), due: shortDue(row.due_at, lang) })
     + (row.is_overdue ? say(lang, 'debtLate', { d: Number(row.days_late || 0) }) : ''));
   return [say(lang, 'debtsHead', { n: rows.length, sum: money(total), late: late.length }), ...lines].join('\n');
 }
 
+/** Today's report as one spoken piece: sold, on credit, cash, stock left, who owes and until when. */
+async function todayReport(ctx: AskContext, lang: Lang) {
+  const desk = ctx.desk as Desk;
+  const today = localDay();
+  const rows = desk.sales.filter((row) => row.status !== 'cancelled' && dayKey(row.doc_date) === today);
+  const perTon = (id: unknown) => bagsPerTon(productOf(desk, Number(id)));
+  const soldBags = rows.reduce((acc, row) => acc + Number(row.qty_ton || 0) * perTon(row.product_id), 0);
+  const soldTon = rows.reduce((acc, row) => acc + Number(row.qty_ton || 0), 0);
+  const credit = rows.filter((row) => row.debt_id).reduce((acc, row) => acc + Number(row.total_amount || 0), 0);
+  const paid = rows.filter((row) => !row.debt_id).reduce((acc, row) => acc + Number(row.total_amount || 0), 0);
+  const stock = brands(desk);
+  const stockBags = stock.reduce((acc, brand) => acc + Math.max(0, brand.ton) * brand.perTon, 0);
+  const stockTon = stock.reduce((acc, brand) => acc + Math.max(0, brand.ton), 0);
+  const debts = withoutScenario(list(await get(ctx.token as string, '/ledger/debts')));
+  const late = debts.filter((row) => row.is_overdue);
+  const ordered = [...late, ...debts.filter((row) => !row.is_overdue)];
+  const shown = ordered.slice(0, 6);
+  const parts = [
+    say(lang, 'todayTitle', { date: dayText(new Date(), lang) }),
+    rows.length
+      ? say(lang, 'todaySold', { bags: bags(soldBags), tons: tonsText(soldTon), n: rows.length, sum: money(paid + credit) })
+      : say(lang, 'todayNone'),
+    credit > 0 ? say(lang, 'todayCredit', { sum: money(credit) }) : say(lang, 'todayNoCredit'),
+    say(lang, 'todayCash', { sum: money(paid) }),
+    say(lang, 'todayStock', { bags: bags(stockBags), tons: tonsText(stockTon) }),
+  ];
+  if (!shown.length) parts.push(say(lang, 'todayNoDebtors'));
+  else {
+    parts.push(say(lang, 'todayDebtors'));
+    for (const row of shown) {
+      parts.push(say(lang, 'todayDebtor', {
+        name: row.buyer_name,
+        sum: money(row.remain_money),
+        due: shortDue(row.due_at, lang),
+        late: row.is_overdue ? say(lang, 'todayDebtorLate', { d: Number(row.days_late || 0) }) : '',
+      }));
+    }
+    if (ordered.length > shown.length) parts.push(say(lang, 'todayMore', { n: ordered.length - shown.length }));
+  }
+  return parts.join('\n');
+}
+
 async function reportAnswer(ctx: AskContext, lang: Lang, text: string) {
   const period = periodIn(text, /прибыл|фойда|выручк|тушум/.test(text) ? 'periodMonth' : 'periodToday');
+  if (period.key === 'periodToday' && !/прибыл|фойда|выручк|тушум/.test(text)) return todayReport(ctx, lang);
   const data = await get(ctx.token as string, `/ledger/summary?from=${period.from}&to=${period.to}`);
   const rows = withoutScenario(list(data?.brands));
   const sold = rows.filter((row) => Number(row.qty_ton) > 0);
@@ -471,7 +555,7 @@ async function reportAnswer(ctx: AskContext, lang: Lang, text: string) {
     paid: money(add('paid')),
     credit: money(add('credit')),
     bags: bags(bagsSold),
-    tons: tons(add('qty_ton')),
+    tons: tonsText(add('qty_ton')),
     n: add('sales_count'),
     profit: money(add('profit')),
   });
@@ -509,7 +593,7 @@ function loadersAnswer(desk: Desk, lang: Lang) {
   if (!rows.length) return say(lang, 'loadersNone');
   const lines = rows.slice(0, 8).map((row) => say(lang, 'loaderLine', {
     name: row.loader_name || row.full_name || row.name || '—',
-    tons: tons(row.total_tons ?? row.tons_moved ?? 0),
+    tons: tonsText(row.total_tons ?? row.tons_moved ?? 0),
     sum: money(row.total_earnings ?? row.earnings ?? 0),
   }));
   return [say(lang, 'loadersHead'), ...lines].join('\n');
@@ -577,7 +661,7 @@ export async function ask(ctx: AskContext, question: string): Promise<Reply> {
   const text = normalize(question);
   const reply = (body: string, draft?: SaleIntent): Reply => ({ text: body, lang, draft });
   const intent = intentOf(ctx.desk, question);
-  if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'greet')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'greet'));
+  if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'welcome')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'welcome'));
   if (intent === 'help') return reply(say(lang, 'help'));
   if (intent === 'offTopic') return reply(say(lang, 'offTopic'));
   if (!ctx.token) return reply(say(lang, 'signedOut'));
@@ -610,13 +694,7 @@ export async function ask(ctx: AskContext, question: string): Promise<Reply> {
 /** Plain-text day report that the boss can send to the team. */
 export async function teamReport(ctx: AskContext, lang: Lang) {
   if (!ctx.desk || !ctx.token) return say(lang, 'loading');
-  const parts = [
-    await reportAnswer(ctx, lang, ''),
-    stockAnswer(ctx.desk, lang, ''),
-    await debtsAnswer(ctx, lang, ''),
-    hints(ctx.desk, lang, ctx.boss),
-  ];
-  return parts.join('\n\n');
+  return [await todayReport(ctx, lang), stockAnswer(ctx.desk, lang, ''), hints(ctx.desk, lang, ctx.boss)].join('\n\n');
 }
 
 // ---------- voice ----------
@@ -628,21 +706,36 @@ function uzNumber(value: number): string {
   const n = Math.floor(Math.abs(value));
   if (n < 10) return uzOnes[n];
   if (n < 100) return [uzTens[Math.floor(n / 10)], n % 10 ? uzOnes[n % 10] : ''].filter(Boolean).join(' ');
-  if (n < 1000) return [`${uzOnes[Math.floor(n / 100)]} юз`, n % 100 ? uzNumber(n % 100) : ''].filter(Boolean).join(' ');
+  if (n < 1000) return [n < 200 ? 'юз' : `${uzOnes[Math.floor(n / 100)]} юз`, n % 100 ? uzNumber(n % 100) : ''].filter(Boolean).join(' ');
   if (n < 1000000) return [`${uzNumber(Math.floor(n / 1000))} минг`, n % 1000 ? uzNumber(n % 1000) : ''].filter(Boolean).join(' ');
   return [`${uzNumber(Math.floor(n / 1000000))} миллион`, n % 1000000 ? uzNumber(n % 1000000) : ''].filter(Boolean).join(' ');
 }
 
-/** Uzbek Cyrillic for speech: numbers become words, line breaks become pauses. */
+function uzOrdinal(value: number) {
+  const word = uzNumber(value);
+  return /[аеиоуў]$/.test(word) ? `${word}нчи` : `${word}инчи`;
+}
+
+const fractionParts = ['', 'ўндан', 'юздан', 'мингдан'];
+
+/** Uzbek Cyrillic for speech: dates, hours, sums and tons become Uzbek words, line breaks become pauses. */
 export function spokenUzbek(text: string) {
   return text
-    .replace(/(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,](\d+))?/g, (_all, whole: string, frac?: string) => {
-      const head = uzNumber(Number(whole.replace(/[ \u00a0]/g, '')));
+    .replace(new RegExp(`(\\d{1,2})-(${uzMonths.join('|')})`, 'g'), (_all, day: string, month: string) => `${uzOrdinal(Number(day))} ${month}`)
+    .replace(/(\d{1,2}):(\d{2})/g, (_all, hour: string, minute: string) => (Number(minute) ? `${uzNumber(Number(hour))} ${uzNumber(Number(minute))}` : uzNumber(Number(hour))))
+    .replace(/(\d)\s*т(?=[\s.,)!?:]|$)/g, '$1 тонна')
+    .replace(/([a-zа-яўқғҳ])(\d)/gi, '$1 $2')
+    .replace(/(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d+))?/g, (_all, whole: string, frac?: string) => {
+      const head = uzNumber(Number(whole.replace(/[ \u00a0\u202f]/g, '')));
       const tail = frac ? frac.replace(/0+$/, '') : '';
-      return tail ? `${head} бутун ${uzNumber(Number(tail))}` : head;
+      if (!tail) return head;
+      return `${head} бутун ${fractionParts[Math.min(tail.length, 3)]} ${uzNumber(Number(tail.slice(0, 3)))}`;
     })
-    .replace(/[—–]/g, ',')
+    .replace(/[—–·]/g, ',')
+    .replace(/[()«»]/g, '')
     .replace(/\n+/g, '. ')
+    .replace(/\.\s*\./g, '.')
+    .replace(/:\s*\./g, ':')
     .replace(/[ \t]+/g, ' ')
     .trim();
 }
@@ -661,15 +754,4 @@ export function uzLatin(text: string) {
     if (lower === 'е' && (offset === 0 || /[\s.,!?«(—-]/.test(all[offset - 1]))) out = 'ye';
     return ch === lower ? out : out.charAt(0).toUpperCase() + out.slice(1);
   });
-}
-
-/** Uzbek text a Russian browser voice can read: letters it lacks become the closest Russian ones. */
-export function uzForRussianVoice(text: string) {
-  return spokenUzbek(text).replace(/ў/g, 'у').replace(/Ў/g, 'У').replace(/қ/g, 'к').replace(/Қ/g, 'К')
-    .replace(/ғ/g, 'г').replace(/Ғ/g, 'Г').replace(/ҳ/g, 'х').replace(/Ҳ/g, 'Х');
-}
-
-/** «Ёрдамчи» or a greeting said aloud opens the assistant. */
-export function isWake(text: string) {
-  return /ердамчи|ёрдамчи|йордамчи|ассалом|салом/.test(normalize(text));
 }

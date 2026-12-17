@@ -1,7 +1,7 @@
 // Phrase check for Ёрдамчи, from web-boss:
 // npx esbuild scripts/assistant-check.ts --bundle --platform=node --jsx=automatic --define:import.meta.env={} --outfile=/tmp/assistant-check.cjs && node /tmp/assistant-check.cjs
 // Uses a small fake desk; nothing touches the API or the database.
-import { Intent, ask, hints, intentOf, language, normalize, parseSale, say } from '../src/assistant';
+import { Intent, ask, hints, intentOf, language, normalize, parseSale, say, spokenUzbek } from '../src/assistant';
 import type { Desk } from '../src/api';
 
 const desk = {
@@ -58,7 +58,7 @@ const routes: [string, RegExp][] = [
   ['Как погода в Ташкенте?', /^Я отвечаю только про склад/],
   ['Бугун об-ҳаво қандай?', /^Мен фақат омбор ҳақида/],
   ['Что продали сегодня?', /^Продаж за сегодня нет/],
-  ['ассалому алайкум', /^Ассалому алайкум! Мен Ёрдамчиман/],
+  ['ассалому алайкум', /^Ассалому алайкум, сизга қандай ёрдам бера оламан\?/],
 ];
 const seller = { desk, token: 't', boss: false, uiLang: 'ru' as const };
 for (const [text, expected] of routes) {
@@ -118,6 +118,31 @@ for (const [text, intent, lang] of glossary) {
   const ok = got === intent && gotLang === lang;
   if (!ok) failed += 1;
   console.log(`${ok ? 'OK  ' : 'FAIL'} glossary ${text} -> ${got}/${gotLang}`);
+}
+
+const russian = /[ыщ]|мешк|\bсум\b|долг|остат|продаж|сегодня/i;
+const uzMode = { desk, token: 't', boss: true, uiLang: 'uz' as const };
+for (const text of ['Қолдиқ', 'омборда қанча цемент қолди?', 'Бугунги савдо', 'Маслаҳат', 'М500', 'ўн қоп цемент Рустамга қарзга сотдим', 'Эртага об-ҳаво қандай?', 'салом']) {
+  const reply = await ask(uzMode, text);
+  const ok = reply.lang === 'uz' && !russian.test(reply.text.replace(/Цемент М\d+/g, ''));
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'OK  ' : 'FAIL'} uz-mode ${text} -> ${reply.text.split('\n')[0]}`);
+}
+const sale = parseSale(desk, 'ўн қоп цемент Рустамга қарзга сотдим', 'uz');
+const saleOk = typeof sale === 'object' && sale !== null && sale.bags === 10 && sale.buyer === 'Рустам' && sale.credit;
+if (!saleOk) failed += 1;
+console.log(`${saleOk ? 'OK  ' : 'FAIL'} uz sale -> ${JSON.stringify(sale)}`);
+
+const speech: [string, string][] = [
+  ['Кассада 1 500 000 сўм бор.', 'Кассада бир миллион беш юз минг сўм бор.'],
+  ['Омборда 410 қоп, яъни 20,5 тонна қолди.', 'Омборда тўрт юз ўн қоп, яъни йигирма бутун ўндан беш тонна қолди.'],
+  ['Рустам 750 сўм қарздор, 20-декабрь, соат 18:00 гача тўлаши керак.', 'Рустам етти юз эллик сўм қарздор, йигирманчи декабрь, соат ўн саккиз гача тўлаши керак.'],
+  ['М500: 40 қоп (2 т)', 'М беш юз: қирқ қоп икки тонна'],
+];
+for (const [text, expected] of speech) {
+  const got = spokenUzbek(text);
+  if (got !== expected) failed += 1;
+  console.log(`${got === expected ? 'OK  ' : 'FAIL'} speech ${got}`);
 }
 
 console.log(hints(desk, 'uz', true));
