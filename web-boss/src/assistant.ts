@@ -1,5 +1,5 @@
 import { Desk } from './api';
-import { dayKey, money, sum, tons } from './pages/format';
+import { dayKey, localDay, money, sum, tons } from './pages/format';
 
 type Lang = 'uz' | 'ru';
 
@@ -116,6 +116,82 @@ export function ferghana(text: string) {
     .replace(/\bsalom\b/gi, (word) => (word[0] === 'S' ? 'Salam' : 'salam'))
     .replace(/\bhaa\b/gi, (word) => (word[0] === 'H' ? 'Ha' : 'ha'))
     .replace(/\bha\b/gi, (word) => (word[0] === 'H' ? 'Ha' : 'ha'));
+}
+
+export function isTodayReport(question: string) {
+  const text = question.toLowerCase();
+  return /сегодняшн|bugungi|бугунги/.test(text)
+    || /(сегодня|bugun|бугун).*(отч[её]т|hisobot|ҳисобот)|(отч[её]т|hisobot|ҳисобот).*(сегодня|bugun|бугун)/.test(text);
+}
+
+function openDebtRows(desk: Desk) {
+  const rows = desk.openDebts.length
+    ? desk.openDebts
+    : [...desk.overdue, ...desk.soon.filter((row) => !desk.overdue.some((item) => item.id === row.id))];
+  return rows.slice().sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)));
+}
+
+function dueText(value: unknown, lang: Lang) {
+  const date = new Date(String(value || ''));
+  if (Number.isNaN(date.getTime())) return lang === 'uz' ? "muddat yozilmagan" : 'срок не указан';
+  const day = localDay(date);
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return `${day} ${time}`;
+}
+
+// Every number comes from the loaded desk; missing data is said out loud, never guessed.
+export function todayBrief(desk: Desk, lang: Lang = 'ru') {
+  const sales = live(desk.sales).filter((row) => dayKey(row.doc_date) === todayKey());
+  const paid = sales.filter((row) => !row.debt_id);
+  const credit = sales.filter((row) => row.debt_id);
+  const debts = openDebtRows(desk);
+  const now = Date.now();
+  const debtLines = debts.slice(0, 8).map((row) => {
+    const name = buyerName(desk, row);
+    const late = new Date(String(row.due_at)).getTime() <= now;
+    const when = dueText(row.due_at, lang);
+    if (lang === 'uz') {
+      return `${name}: ${money(row.amount_money)} so'm, ${tons(row.amount_ton)} tonna, muddat ${when}${late ? ", muddati o'tgan" : ''}`;
+    }
+    return `${name}: ${money(row.amount_money)} сум, ${tons(row.amount_ton)} т, до ${when}${late ? ' — просрочено' : ''}`;
+  });
+  const more = debts.length > debtLines.length ? debts.length - debtLines.length : 0;
+  const stockKnown = desk.stock.length > 0;
+
+  if (lang === 'uz') {
+    return [
+      `Bugungi hisobot, ${todayKey()}.`,
+      sales.length
+        ? `Sotildi: ${tons(sum(sales, 'qty_ton'))} tonna, ${sales.length} ta savdo, jami ${money(sum(sales, 'total_amount'))} so'm.`
+        : "Bugun savdo yo'q.",
+      credit.length
+        ? `Qarzga: ${money(sum(credit, 'total_amount'))} so'm, ${tons(sum(credit, 'qty_ton'))} tonna.`
+        : "Bugun qarzga sotilmagan.",
+      `Kassada bugun: ${money(sum(paid, 'total_amount'))} so'm, to'langan savdolardan.`,
+      stockKnown
+        ? `Omborda qoldi: ${tons(sum(desk.stock, 'stock_ton'))} tonna.`
+        : "Ombor qoldig'i haqida ma'lumot yo'q.",
+      debtLines.length
+        ? `Kim qarzdor:\n${debtLines.join('\n')}${more ? `\nYana ${more} ta qarz bor.` : ''}`
+        : "Ochiq qarz yo'q.",
+    ].join('\n');
+  }
+  return [
+    `Отчёт за сегодня, ${todayKey()}.`,
+    sales.length
+      ? `Продано: ${tons(sum(sales, 'qty_ton'))} т, продаж ${sales.length}, на сумму ${money(sum(sales, 'total_amount'))} сум.`
+      : 'Сегодня продаж нет.',
+    credit.length
+      ? `В долг: ${money(sum(credit, 'total_amount'))} сум, ${tons(sum(credit, 'qty_ton'))} т.`
+      : 'Сегодня в долг не продавали.',
+    `В кассе за сегодня: ${money(sum(paid, 'total_amount'))} сум (оплаченные продажи).`,
+    stockKnown
+      ? `Осталось на складе: ${tons(sum(desk.stock, 'stock_ton'))} т.`
+      : 'Данных об остатке на складе нет.',
+    debtLines.length
+      ? `Кто должен и до какого срока:\n${debtLines.join('\n')}${more ? `\nИ ещё долгов: ${more}.` : ''}`
+      : 'Открытых долгов нет.',
+  ].join('\n');
 }
 
 export function dayReport(desk: Desk, lang: Lang = 'ru') {
@@ -473,6 +549,7 @@ function answerRaw(desk: Desk, question: string) {
   if (/sement|семент|cement|цемент/.test(text)) return cementNotice();
   if (/qayt|қайт|возврат|minus|минус|refund/.test(text)) return returnsReport(desk);
   if (/yetish|етиш|kam|кам|missing|нехват|qisqa|қисқа/.test(text)) return missingReport(desk);
+  if (isTodayReport(text)) return todayBrief(desk, lang);
   if (/hisobot|ҳисобот|отч[её]т|отчет|hamma|ҳамма|barchasi/.test(text)) {
     const extra = lang === 'uz' ? `\n${missingReport(desk)}\n${returnsReport(desk)}\n${bossSaleReport(desk)}` : '';
     return `${dayReport(desk, lang)}${extra}`;

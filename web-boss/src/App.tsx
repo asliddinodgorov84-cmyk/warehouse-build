@@ -1,7 +1,14 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { BossUser, Desk, clearSession, loadDesk, loadSession, login, saveSession } from './api';
 import { Overview } from './pages/Overview';
+import { Debtors } from './pages/Debtors';
+import { Operations } from './pages/Operations';
+import { Loaders } from './pages/Loaders';
 import { Assistant } from './components/Assistant';
+import { ErrorCatch } from './components/ErrorCatch';
+import { Logo } from './components/Logo';
+import { Splash } from './components/Splash';
+import { prefersReducedMotion } from './motion';
 
 type Page = 'overview' | 'debts' | 'ops' | 'loaders' | 'admin';
 
@@ -73,6 +80,15 @@ export default function App() {
   const [page, setPage] = useState<Page>('overview');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [splash, setSplash] = useState(() => !prefersReducedMotion());
+  const [leaving, setLeaving] = useState(false);
+  const endSplash = useCallback(() => setSplash(false), []);
+  const signedIn = Boolean(token && user);
+  const entered = signedIn && Boolean(desk) && !splash;
+
+  useEffect(() => {
+    document.body.dataset.screen = signedIn ? 'panel' : 'login';
+  }, [signedIn]);
 
   useEffect(() => {
     if (!token) return;
@@ -94,11 +110,15 @@ export default function App() {
     try {
       const payload = await login(String(form.get('username') || ''), String(form.get('password') || ''));
       saveSession(payload.token, payload.user);
-      setToken(payload.token);
-      setUser(payload.user);
+      setLeaving(true);
+      window.setTimeout(() => {
+        setLeaving(false);
+        setBusy(false);
+        setToken(payload.token);
+        setUser(payload.user);
+      }, prefersReducedMotion() ? 0 : 420);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка входа');
-    } finally {
       setBusy(false);
     }
   }
@@ -112,41 +132,71 @@ export default function App() {
     setError('');
   }
 
+  const intro = splash && (
+    <ErrorCatch fallback={null} onError={endSplash}>
+      <Splash onDone={endSplash} />
+    </ErrorCatch>
+  );
+
   if (!token || !user) {
     return (
-      <div className="login">
-        <Atmosphere />
-        <form onSubmit={onLogin}>
-          <p className="kicker">Склад · командный вход</p>
-          <h1>Руководитель</h1>
-          <p className="muted">Остаток, продажи и просроченные долги.</p>
-          <input name="username" placeholder="Логин" autoComplete="username" />
-          <input name="password" placeholder="Пароль" type="password" autoComplete="current-password" />
-          {error && <p className="err">{error}</p>}
-          <button disabled={busy}>{busy ? 'Вход…' : 'Войти'}</button>
-        </form>
-        <Assistant desk={null} token={null} />
-      </div>
+      <>
+        {intro}
+        <div className={`login login-light${splash ? ' login-wait' : ''}${leaving ? ' login-leave' : ''}`}>
+          <div className="login-brand">
+            <Logo size={64} />
+            <p>Склад</p>
+          </div>
+          <form className="login-sheet" onSubmit={onLogin}>
+            <p className="kicker">Склад · командный вход</p>
+            <h1>Руководитель</h1>
+            <p className="muted">Остаток, продажи и просроченные долги.</p>
+            <input name="username" placeholder="Логин" autoComplete="username" />
+            <input name="password" placeholder="Пароль" type="password" autoComplete="current-password" />
+            {error && <p className="err">{error}</p>}
+            <button disabled={busy} aria-busy={busy}>
+              {busy ? <><i className="btn-spin" aria-hidden="true" />Вход…</> : 'Войти'}
+            </button>
+          </form>
+          <Assistant desk={null} token={null} />
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="app">
-      <Atmosphere />
-      <div className="top">
-        <div>
-          <p className="kicker">Склад · {roleTitle(user.role)}</p>
-          <h1>{user.full_name}</h1>
-          <p className="muted">{busy ? 'Обновление данных' : 'Остаток, продажи, долги'}</p>
+    <>
+      {intro}
+      <div className="app app-enter">
+        <Atmosphere />
+        <div className="top">
+          <div>
+            <p className="kicker">Склад · {roleTitle(user.role)}</p>
+            <h1>{user.full_name}</h1>
+            <p className="muted">{busy ? 'Обновление данных' : 'Остаток, продажи, долги'}</p>
+          </div>
+          <button className="ghost" onClick={onLogout}>Выйти</button>
         </div>
-        <button className="ghost" onClick={onLogout}>Выйти</button>
+        {error && <p className="err">{error}</p>}
+        <div className="stage">
+          {entered && desk && page === 'overview' && <Overview desk={desk} name={user.full_name} />}
+          {entered && desk && page === 'debts' && <Debtors desk={desk} />}
+          {entered && desk && page === 'ops' && <Operations desk={desk} />}
+          {entered && desk && page === 'loaders' && <Loaders desk={desk} />}
+          {entered && desk && page === 'admin' && <AdminDesk desk={desk} user={user} />}
+          {!desk && <p className="muted">Загрузка склада…</p>}
+        </div>
+        {entered && (
+          <nav className="dock" aria-label="Меню">
+            {pages.map((item) => (
+              <button key={item.id} type="button" className={page === item.id ? 'on' : ''} onClick={() => setPage(item.id)}>
+                {item.title}
+              </button>
+            ))}
+          </nav>
+        )}
+        <Assistant desk={desk} token={token} autoOpen={entered} />
       </div>
-      {error && <p className="err">{error}</p>}
-      <div className="stage">
-        {desk && <Overview desk={desk} />}
-        {!desk && <p className="muted">Загрузка склада…</p>}
-      </div>
-      <Assistant desk={desk} token={token} />
-    </div>
+    </>
   );
 }

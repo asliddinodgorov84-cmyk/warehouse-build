@@ -16,6 +16,7 @@ export interface Desk {
   sales: Row[];
   overdue: Row[];
   soon: Row[];
+  openDebts: Row[];
   loaders: Row[];
   productivity: Row[];
   buyers: Row[];
@@ -92,7 +93,8 @@ export async function loadDesk(token: string): Promise<Desk> {
   const today = new Date();
   const from = localDay(new Date(today.getFullYear(), today.getMonth(), 1));
   const to = localDay(today);
-  const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, productsRaw, bossRaw, debtNoticesRaw] = await Promise.all([
+  const debtsByStatus = (status: string) => request(`/debts?page=1&page_size=100&status=${status}`, token).catch(() => []);
+  const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, productsRaw, bossRaw, debtNoticesRaw, openRaw, partialRaw, lateRaw] = await Promise.all([
     request('/stock', token),
     request('/receipts?page=1&page_size=100', token),
     request('/sales?page=1&page_size=100', token),
@@ -104,6 +106,9 @@ export async function loadDesk(token: string): Promise<Desk> {
     request('/products?page=1&page_size=100', token).catch(() => []),
     request('/sales/boss-view', token).catch(() => null),
     request('/debts/notices', token).catch(() => []),
+    debtsByStatus('open'),
+    debtsByStatus('partial'),
+    debtsByStatus('overdue'),
   ]);
   const productRows = list(productsRaw);
   const buyerRows = list(buyersRaw);
@@ -120,6 +125,8 @@ export async function loadDesk(token: string): Promise<Desk> {
     sales: visible(list(sales)),
     overdue: withoutScenario(list(overdue)),
     soon: withoutScenario(list(soon)),
+    openDebts: withoutScenario([...list(openRaw), ...list(partialRaw), ...list(lateRaw)])
+      .filter((row) => !hiddenBuyers.has(Number(row.buyer_id))),
     loaders: withoutScenario(list(loaders)),
     productivity: withoutScenario(list(productivity)),
     buyers: withoutScenario(buyerRows),

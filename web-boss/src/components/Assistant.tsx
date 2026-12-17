@@ -1,14 +1,16 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Desk } from '../api';
-import { answer, dayReport, isWake, language, speakUzbek, voiceUzbek, wakeTalk } from '../assistant';
+import { answer, dayReport, isTodayReport, isWake, language, speakUzbek, voiceUzbek, wakeTalk } from '../assistant';
 import { deliverReport } from '../api';
 
 type Note = { id: number; role: 'user' | 'bot'; text: string };
 
 const greeting = 'Assalomu alaykum, sizga nima yordam bera olaman?';
+const panelGreeting = 'Ассалому алейкум, чем могу помочь?';
 
 const taps = [
+  { label: 'Сегодняшний отчёт', ask: 'сегодняшний отчёт' },
   { label: 'Остаток', ask: 'остаток' },
   { label: 'Qoldiq', ask: 'qoldiq' },
   { label: 'Продажи', ask: 'продажи' },
@@ -21,7 +23,7 @@ const taps = [
   { label: 'Hisobot', ask: 'hisobot' },
 ];
 
-export function Assistant({ desk, token }: { desk: Desk | null; token: string | null }) {
+export function Assistant({ desk, token, autoOpen = false }: { desk: Desk | null; token: string | null; autoOpen?: boolean }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [notes, setNotes] = useState<Note[]>([
@@ -40,7 +42,14 @@ export function Assistant({ desk, token }: { desk: Desk | null; token: string | 
   const clip = useRef<HTMLAudioElement | null>(null);
   const ready = useRef<HTMLAudioElement | null>(null);
   const wakeLatch = useRef(false);
+  const greeted = useRef(false);
+  const log = useRef<HTMLDivElement | null>(null);
   deskRef.current = desk;
+
+  useEffect(() => {
+    const box = log.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [notes, open]);
 
   useEffect(() => {
     let drop = false;
@@ -184,7 +193,7 @@ export function Assistant({ desk, token }: { desk: Desk | null; token: string | 
         ? 'Malumot hali kelayapti.'
         : 'Данные ещё загружаются.';
     setDraft('');
-    const report = /hisobot|ҳисобот|отч[её]т|отчет/.test(text.toLowerCase());
+    const report = /hisobot|ҳисобот|отч[её]т|отчет/.test(text.toLowerCase()) && !isTodayReport(text);
     if (report && token) {
       void publish(text, reply, aloud);
       return;
@@ -310,6 +319,20 @@ export function Assistant({ desk, token }: { desk: Desk | null; token: string | 
     };
   }, []);
 
+  useEffect(() => {
+    if (!autoOpen || greeted.current) return;
+    // Opens after the panel cards and menu have appeared.
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      greeted.current = true;
+      setOpen(true);
+      setNotes([{ id: Date.now(), role: 'bot', text: panelGreeting }]);
+      // Browsers may block sound without a click; the text greeting still shows.
+      try { speak(panelGreeting, 'ru'); } catch { /* voice is optional */ }
+    }, still ? 0 : 1900);
+    return () => window.clearTimeout(timer);
+  }, [autoOpen]);
+
   function talk() {
     if (listen.current) listen.current();
     else {
@@ -356,7 +379,7 @@ export function Assistant({ desk, token }: { desk: Desk | null; token: string | 
             <strong>Помощник</strong>
             <button type="button" className="ghost" onClick={() => setOpen(false)}>Закрыть</button>
           </header>
-          <div className="assist-log">
+          <div className="assist-log" ref={log}>
             {notes.map((note) => (
               <p key={note.id} className={note.role}>{note.text}</p>
             ))}
