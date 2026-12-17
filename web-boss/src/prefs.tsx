@@ -31,15 +31,11 @@ function remember(key: string, value: string) {
   }
 }
 
-function systemTheme(): Theme {
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
 const PrefsContext = createContext<Prefs | null>(null);
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => stored(LANG_KEY, ['ru', 'uz'] as const, 'ru'));
-  const [theme, setThemeState] = useState<Theme>(() => stored(THEME_KEY, ['light', 'dark'] as const, systemTheme()));
+  const [theme, setThemeState] = useState<Theme>(() => stored(THEME_KEY, ['light', 'dark'] as const, 'dark'));
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -56,6 +52,9 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   }, []);
   const setTheme = useCallback((next: Theme) => {
     remember(THEME_KEY, next);
+    const root = document.documentElement;
+    root.classList.add('theme-fade');
+    window.setTimeout(() => root.classList.remove('theme-fade'), 500);
     setThemeState(next);
   }, []);
   const t = useCallback((key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars), [lang]);
