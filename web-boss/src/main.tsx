@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorCatch } from './components/ErrorCatch';
+import { PrefsProvider } from './prefs';
 import './styles.css';
 
 const rootEl = document.getElementById('root');
@@ -21,7 +22,9 @@ if (!rootEl) {
     ReactDOM.createRoot(rootEl).render(
       <React.StrictMode>
         <ErrorCatch>
-          <App />
+          <PrefsProvider>
+            <App />
+          </PrefsProvider>
         </ErrorCatch>
       </React.StrictMode>,
     );

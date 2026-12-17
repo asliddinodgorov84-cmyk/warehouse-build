@@ -38,6 +38,7 @@ type Handler struct {
 	deviceSvc     *service.DeviceService
 	auditSvc      *service.AuditService
 	accounts      *repository.AccountRepo
+	ledger        *repository.LedgerRepo
 	sessions      sync.Map
 	validate      *validator.Validate
 	logger        *zap.Logger
@@ -60,6 +61,7 @@ func NewHandler(
 	deviceSvc *service.DeviceService,
 	auditSvc *service.AuditService,
 	accounts *repository.AccountRepo,
+	ledger *repository.LedgerRepo,
 	logger *zap.Logger,
 ) *Handler {
 	return &Handler{
@@ -73,6 +75,7 @@ func NewHandler(
 		deviceSvc:       deviceSvc,
 		auditSvc:        auditSvc,
 		accounts:        accounts,
+		ledger:          ledger,
 		validate:        validator.New(),
 		logger:          logger,
 	}
@@ -181,6 +184,8 @@ func (h *Handler) Routes() http.Handler {
 
 		// Телефон, на который воркер шлёт push о долгах
 		r.Post("/devices", h.registerDevice)
+
+		h.ledgerRoutes(r)
 	})
 
 	ui, err := fs.Sub(webui.FS, "ui")
@@ -240,6 +245,10 @@ func (h *Handler) actorMiddleware(next http.Handler) http.Handler {
 		if time.Now().After(session.Expires) {
 			h.sessions.Delete(token)
 			h.respondError(w, http.StatusUnauthorized, "нужен вход", "UNAUTHORIZED", nil)
+			return
+		}
+		if session.Role != "manager" && !sellerMay(r) {
+			h.respondError(w, http.StatusForbidden, "нет доступа", "FORBIDDEN", nil)
 			return
 		}
 		reason, _ := url.QueryUnescape(strings.TrimSpace(r.Header.Get("X-Change-Reason")))

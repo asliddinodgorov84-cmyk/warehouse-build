@@ -46,6 +46,7 @@ func main() {
 	counterpartyRepo := repository.NewCounterpartyRepo(pool)
 	deviceRepo := repository.NewDeviceRepo(pool)
 	auditRepo := repository.NewAuditRepo(pool)
+	ledgerRepo := repository.NewLedgerRepo(pool)
 
 	accountRepo := repository.NewAccountRepo(pool)
 	if err := accountRepo.Migrate(ctx, cfg.LoginPassword); err != nil {
@@ -68,11 +69,12 @@ func main() {
 	// Initialize handlers
 	h := handler.NewHandler(
 		productSvc, receiptSvc, saleSvc, debtSvc,
-		loaderSvc, stockSvc, counterpartySvc, deviceSvc, auditSvc, accountRepo, logger,
+		loaderSvc, stockSvc, counterpartySvc, deviceSvc, auditSvc, accountRepo, ledgerRepo, logger,
 	)
 
 	// Initialize and start debt worker
 	debtWorker := worker.NewDebtWorker(debtRepo, deviceRepo, pushSvc, logger, &cfg.Worker)
+	debtWorker.WatchStock(ledgerRepo)
 	debtWorker.Start(ctx)
 
 	// Create HTTP server

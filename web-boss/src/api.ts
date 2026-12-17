@@ -11,6 +11,7 @@ export interface BossUser {
 }
 
 export interface Desk {
+  boss: boolean;
   stock: Row[];
   receipts: Row[];
   sales: Row[];
@@ -20,14 +21,21 @@ export interface Desk {
   loaders: Row[];
   productivity: Row[];
   buyers: Row[];
+  suppliers: Row[];
   products: Row[];
   bossSales: Row[];
   admins: Row[];
   saleNotices: string[];
   debtNotices: Row[];
+  alerts: Row[];
+  costs: Row[];
 }
 
 export type Row = Record<string, any>;
+
+export function isBoss(user: BossUser | null | undefined) {
+  return user?.role === 'manager';
+}
 
 export function loadSession(): { token: string; user: BossUser } | null {
   const raw = sessionStorage.getItem('boss_session');
@@ -53,17 +61,43 @@ async function request(path: string, token: string | null, init?: RequestInit) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   const response = await fetch(`${API}/api/v1${path}`, { ...init, headers });
   const text = await response.text();
-  const body = text ? JSON.parse(text) : {};
+  let body: any = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = { error: text };
+  }
   if (!response.ok) throw new Error(body.error || response.statusText);
   return body;
 }
 
-function list(payload: unknown): Row[] {
+export async function send(token: string, method: string, path: string, payload?: unknown, reason?: string) {
+  const headers: Record<string, string> = {};
+  if (reason) headers['X-Change-Reason'] = encodeURIComponent(reason);
+  const body = await request(path, token, {
+    method,
+    headers,
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  });
+  return body.data ?? body;
+}
+
+export function get(token: string, path: string) {
+  return request(path, token).then((body) => body.data ?? body);
+}
+
+export function list(payload: unknown): Row[] {
   if (Array.isArray(payload)) return payload;
   if (payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)) {
     return (payload as { data: Row[] }).data;
   }
   return [];
+}
+
+export function docNumber(prefix: string) {
+  const now = new Date();
+  const stamp = `${localDay(now).replace(/-/g, '')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+  return `${prefix}-${stamp}-${Math.floor(Math.random() * 900 + 100)}`;
 }
 
 export async function login(username: string, password: string) {
@@ -73,7 +107,7 @@ export async function login(username: string, password: string) {
   });
   const payload = body.data ?? body;
   if (payload.user?.role !== 'manager' && payload.user?.role !== 'admin') {
-    throw new Error('Этот вход только для руководителя');
+    throw new Error('login');
   }
   return payload as { token: string; user: BossUser };
 }
@@ -89,26 +123,69 @@ export async function deliverReport(token: string, text: string) {
   return recipients as string[];
 }
 
-export async function loadDesk(token: string): Promise<Desk> {
+export async function findOrCreateParty(token: string, rows: Row[], name: string, phone: string, kind: 'buyer' | 'supplier') {
+  const clean = name.trim();
+  const found = rows.find((row) => String(row.name || '').trim().toLowerCase() === clean.toLowerCase());
+  if (found) return Number(found.id);
+  const created = await send(token, 'POST', '/counterparties', {
+    name: clean,
+    phone: phone.trim(),
+    is_buyer: kind === 'buyer',
+    is_supplier: kind === 'supplier',
+  });
+  return Number(created.id);
+}
+
+export type SaleDraft = {
+  buyerId: number;
+  productId: number;
+  qtyTon: number;
+  priceTon: number;
+  credit: boolean;
+  dueAt?: string;
+  notes?: string;
+  date?: string;
+};
+
+export function createSale(token: string, draft: SaleDraft) {
+  return send(token, 'POST', '/sales', {
+    doc_number: docNumber('S'),
+    doc_date: draft.date || localDay(),
+    buyer_id: draft.buyerId,
+    product_id: draft.productId,
+    qty_ton: draft.qtyTon,
+    unit_price_ton: draft.priceTon,
+    notes: draft.notes || '',
+    create_debt: draft.credit,
+    debt_due_at: draft.credit ? draft.dueAt : undefined,
+  });
+}
+
+export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
   const today = new Date();
   const from = localDay(new Date(today.getFullYear(), today.getMonth(), 1));
   const to = localDay(today);
-  const debtsByStatus = (status: string) => request(`/debts?page=1&page_size=100&status=${status}`, token).catch(() => []);
-  const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, productsRaw, bossRaw, debtNoticesRaw, openRaw, partialRaw, lateRaw] = await Promise.all([
+  const none = Promise.resolve([] as unknown);
+  const debtsByStatus = (status: string) => (boss ? request(`/debts?page=1&page_size=100&status=${status}`, token).catch(() => []) : none);
+  const bossOnly = (path: string) => (boss ? request(path, token).catch(() => []) : none);
+  const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, suppliersRaw, productsRaw, bossRaw, debtNoticesRaw, openRaw, partialRaw, lateRaw, alertsRaw, costsRaw] = await Promise.all([
     request('/stock', token),
-    request('/receipts?page=1&page_size=100', token),
+    bossOnly('/receipts?page=1&page_size=100'),
     request('/sales?page=1&page_size=100', token),
-    request('/debts/overdue?limit=100', token),
-    request('/debts/due-soon?within_hours=168&limit=100', token),
-    request('/loaders?active_only=true', token),
-    request(`/productivity?from_date=${from}&to_date=${to}`, token).catch(() => []),
+    bossOnly('/debts/overdue?limit=100'),
+    bossOnly('/debts/due-soon?within_hours=168&limit=100'),
+    bossOnly('/loaders?active_only=true'),
+    bossOnly(`/productivity?from_date=${from}&to_date=${to}`),
     request('/counterparties/buyers', token).catch(() => []),
+    bossOnly('/counterparties/suppliers'),
     request('/products?page=1&page_size=100', token).catch(() => []),
-    request('/sales/boss-view', token).catch(() => null),
-    request('/debts/notices', token).catch(() => []),
+    boss ? request('/sales/boss-view', token).catch(() => null) : Promise.resolve(null),
+    bossOnly('/debts/notices'),
     debtsByStatus('open'),
     debtsByStatus('partial'),
     debtsByStatus('overdue'),
+    bossOnly('/alerts'),
+    bossOnly('/ledger/costs'),
   ]);
   const productRows = list(productsRaw);
   const buyerRows = list(buyersRaw);
@@ -119,7 +196,9 @@ export async function loadDesk(token: string): Promise<Desk> {
     const buyerId = Number(row.buyer_id);
     return !(hiddenProducts.has(productId) || hiddenBuyers.has(buyerId));
   });
+  const boss_ = bossRaw as { data?: { sales?: unknown; admins?: unknown; notices?: unknown } } | null;
   return {
+    boss,
     stock: withoutScenario(list(stock)),
     receipts: visible(list(receipts)),
     sales: visible(list(sales)),
@@ -130,12 +209,13 @@ export async function loadDesk(token: string): Promise<Desk> {
     loaders: withoutScenario(list(loaders)),
     productivity: withoutScenario(list(productivity)),
     buyers: withoutScenario(buyerRows),
+    suppliers: withoutScenario(list(suppliersRaw)),
     products: withoutScenario(productRows),
-    bossSales: withoutScenario(list((bossRaw as { data?: { sales?: unknown } } | null)?.data?.sales)),
-    admins: list((bossRaw as { data?: { admins?: unknown } } | null)?.data?.admins),
-    saleNotices: Array.isArray((bossRaw as { data?: { notices?: unknown } } | null)?.data?.notices)
-      ? ((bossRaw as { data: { notices: string[] } }).data.notices)
-      : [],
+    bossSales: withoutScenario(list(boss_?.data?.sales)),
+    admins: list(boss_?.data?.admins),
+    saleNotices: Array.isArray(boss_?.data?.notices) ? (boss_!.data!.notices as string[]) : [],
     debtNotices: withoutScenario(list(debtNoticesRaw)),
+    alerts: list(alertsRaw).filter((row) => !hiddenProducts.has(Number(row.product_id))),
+    costs: list(costsRaw),
   };
 }

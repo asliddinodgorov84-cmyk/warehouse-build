@@ -16,6 +16,9 @@ import (
 //go:embed ensure_audit.sql
 var ensureAuditSQL string
 
+//go:embed ensure_ledger.sql
+var ensureLedgerSQL string
+
 func NewPool(ctx context.Context, cfg *config.DatabaseConfig) (*pgxpool.Pool, error) {
 	poolConfig, err := pgxpool.ParseConfig(cfg.DSN())
 	if err != nil {
@@ -42,6 +45,10 @@ func NewPool(ctx context.Context, cfg *config.DatabaseConfig) (*pgxpool.Pool, er
 	if _, err := pool.Exec(ctx, ensureAuditSQL); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("audit schema: %w", err)
+	}
+	if _, err := pool.Exec(ctx, ensureLedgerSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ledger schema: %w", err)
 	}
 
 	return pool, nil

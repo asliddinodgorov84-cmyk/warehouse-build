@@ -1,0 +1,394 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// LedgerRepo serves the cement-yard screens: brands, write-offs, inventory,
+// reports, client cards and low-stock alerts. Rows go out as plain maps so the
+// boss site can read them without extra DTOs.
+type LedgerRepo struct{ pool *pgxpool.Pool }
+
+func NewLedgerRepo(pool *pgxpool.Pool) *LedgerRepo { return &LedgerRepo{pool: pool} }
+
+type Row = map[string]any
+
+var ErrNotEnoughStock = errors.New("not enough stock")
+
+func collect(rows pgx.Rows) ([]Row, error) {
+	defer rows.Close()
+	out := []Row{}
+	fields := rows.FieldDescriptions()
+	for rows.Next() {
+		values, err := rows.Values()
+		if err != nil {
+			return nil, err
+		}
+		row := Row{}
+		for i, field := range fields {
+			row[string(field.Name)] = normalize(values[i])
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+func normalize(value any) any {
+	if n, ok := value.(pgtype.Numeric); ok {
+		f, err := n.Float64Value()
+		if err != nil || !f.Valid {
+			return nil
+		}
+		return f.Float64
+	}
+	return value
+}
+
+func (r *LedgerRepo) query(ctx context.Context, sql string, args ...any) ([]Row, error) {
+	rows, err := r.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return collect(rows)
+}
+
+// CreateBrand adds a cement brand. Quantities stay in tons; bags = tons × (1000 / bag kg).
+func (r *LedgerRepo) CreateBrand(ctx context.Context, name string, bagKg, minBags float64, userID int64) (Row, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || bagKg <= 0 || minBags < 0 {
+		return nil, errors.New("invalid brand")
+	}
+	perTon := 1000 / bagKg
+	sku := "CEM-" + strings.ToUpper(strings.Join(strings.Fields(name), "-"))
+	if len(sku) > 40 {
+		sku = sku[:40]
+	}
+	sku = fmt.Sprintf("%s-%d", sku, time.Now().Unix()%100000)
+	rows, err := r.query(ctx, `
+		INSERT INTO products (sku, name, base_unit_id, secondary_unit_id, conversion_factor,
+		                      conversion_precision, weight_per_unit_kg, min_stock_ton)
+		SELECT $1, $2,
+		       (SELECT id FROM units WHERE code = 'ton'),
+		       (SELECT id FROM units WHERE code = 'pcs'),
+		       $3, 0, $4, round($5::numeric / $3::numeric, 3)
+		RETURNING id, sku, name, conversion_factor, min_stock_ton`,
+		sku, name, perTon, bagKg, minBags)
+	if err != nil {
+		return nil, err
+	}
+	return rows[0], nil
+}
+
+func (r *LedgerRepo) UpdateBrandMin(ctx context.Context, productID int64, minBags float64) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE products SET min_stock_ton = round($2::numeric / conversion_factor, 3)
+		WHERE id = $1`, productID, minBags)
+	return err
+}
+
+// Costs is the weighted average purchase price per ton of each product.
+func (r *LedgerRepo) Costs(ctx context.Context) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT product_id,
+		       round(SUM(qty_ton * unit_price_ton) / NULLIF(SUM(qty_ton), 0), 2)::float8 AS avg_cost_ton
+		FROM receipts
+		WHERE status = 'posted' AND unit_price_ton > 0
+		GROUP BY product_id`)
+}
+
+func (r *LedgerRepo) Receipts(ctx context.Context, limit int) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT r.id, r.doc_number, r.doc_date::text AS doc_date, r.product_id, p.name AS product_name, p.sku,
+		       r.supplier_id, c.name AS supplier_name, r.qty_ton::float8 AS qty_ton, r.qty_pcs::float8 AS qty_pcs,
+		       COALESCE(r.unit_price_ton, 0)::float8 AS unit_price_ton, r.total_amount::float8 AS total_amount,
+		       r.status, COALESCE(r.notes, '') AS notes
+		FROM receipts r
+		JOIN products p ON p.id = r.product_id
+		JOIN counterparties c ON c.id = r.supplier_id
+		ORDER BY r.doc_date DESC, r.id DESC
+		LIMIT $1`, limit)
+}
+
+func (r *LedgerRepo) stockOf(ctx context.Context, tx pgx.Tx, productID int64) (float64, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, productID); err != nil {
+		return 0, err
+	}
+	var stock float64
+	err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(qty_ton), 0)::float8 FROM stock_movements WHERE product_id = $1`, productID).Scan(&stock)
+	return stock, err
+}
+
+func (r *LedgerRepo) CreateWriteOff(ctx context.Context, productID int64, qtyTon float64, reason, date string, userID int64) (Row, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	stock, err := r.stockOf(ctx, tx, productID)
+	if err != nil {
+		return nil, err
+	}
+	if qtyTon > stock+1e-9 {
+		return nil, fmt.Errorf("%w: %.3f", ErrNotEnoughStock, stock)
+	}
+	rows, err := tx.Query(ctx, `
+		INSERT INTO write_offs (doc_date, product_id, qty_ton, reason, created_by)
+		VALUES (COALESCE(NULLIF($1, '')::date, CURRENT_DATE), $2, $3, $4, $5)
+		RETURNING id, doc_date::text AS doc_date, product_id, qty_ton::float8 AS qty_ton, qty_pcs::float8 AS qty_pcs, reason`,
+		date, productID, qtyTon, strings.TrimSpace(reason), userID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := collect(rows)
+	if err != nil {
+		return nil, err
+	}
+	return out[0], tx.Commit(ctx)
+}
+
+func (r *LedgerRepo) WriteOffs(ctx context.Context, limit int) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT w.id, w.doc_date::text AS doc_date, w.product_id, p.name AS product_name, p.sku,
+		       w.qty_ton::float8 AS qty_ton, w.qty_pcs::float8 AS qty_pcs, w.reason,
+		       COALESCE(u.full_name, '') AS user_name, w.created_at
+		FROM write_offs w
+		JOIN products p ON p.id = w.product_id
+		LEFT JOIN app_users u ON u.id = w.created_by
+		ORDER BY w.doc_date DESC, w.id DESC
+		LIMIT $1`, limit)
+}
+
+// CreateInventory records a physical count. The book quantity is read in the same
+// transaction; with apply=true the difference is posted to stock.
+func (r *LedgerRepo) CreateInventory(ctx context.Context, productID int64, actualTon float64, apply bool, notes string, userID int64) (Row, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	book, err := r.stockOf(ctx, tx, productID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `
+		INSERT INTO inventory_counts (product_id, book_ton, actual_ton, applied, notes, created_by)
+		VALUES ($1, round($2::numeric, 3), $3, $4, NULLIF($5, ''), $6)
+		RETURNING id, count_date::text AS count_date, product_id, book_ton::float8 AS book_ton,
+		          actual_ton::float8 AS actual_ton, diff_ton::float8 AS diff_ton, applied`,
+		productID, book, actualTon, apply, strings.TrimSpace(notes), userID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := collect(rows)
+	if err != nil {
+		return nil, err
+	}
+	return out[0], tx.Commit(ctx)
+}
+
+func (r *LedgerRepo) Inventory(ctx context.Context, limit int) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT i.id, i.count_date::text AS count_date, i.product_id, p.name AS product_name, p.sku,
+		       p.conversion_factor::float8 AS conversion_factor,
+		       i.book_ton::float8 AS book_ton, i.actual_ton::float8 AS actual_ton, i.diff_ton::float8 AS diff_ton,
+		       i.applied, COALESCE(i.notes, '') AS notes, COALESCE(u.full_name, '') AS user_name
+		FROM inventory_counts i
+		JOIN products p ON p.id = i.product_id
+		LEFT JOIN app_users u ON u.id = i.created_by
+		ORDER BY i.created_at DESC, i.id DESC
+		LIMIT $1`, limit)
+}
+
+// Debts lists unpaid debts with what is left after payments.
+func (r *LedgerRepo) Debts(ctx context.Context) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT d.id, d.buyer_id, c.name AS buyer_name, COALESCE(c.phone, '') AS buyer_phone,
+		       COALESCE(p.name, '') AS product_name, COALESCE(p.sku, '') AS sku,
+		       d.amount_ton::float8 AS amount_ton, d.amount_pcs::float8 AS amount_pcs, d.amount_money::float8 AS amount_money,
+		       COALESCE(pay.ton, 0)::float8 AS paid_ton, COALESCE(pay.money, 0)::float8 AS paid_money,
+		       (d.amount_ton - COALESCE(pay.ton, 0))::float8 AS remain_ton,
+		       (d.amount_money - COALESCE(pay.money, 0))::float8 AS remain_money,
+		       d.due_at, d.created_at, d.status, COALESCE(s.doc_number, '') AS sale_doc,
+		       (d.due_at < now()) AS is_overdue,
+		       GREATEST(0, floor(EXTRACT(EPOCH FROM (now() - d.due_at)) / 86400))::int AS days_late,
+		       floor(EXTRACT(EPOCH FROM (now() - d.created_at)) / 86400)::int AS age_days
+		FROM debts d
+		JOIN counterparties c ON c.id = d.buyer_id
+		LEFT JOIN products p ON p.id = d.product_id
+		LEFT JOIN sales s ON s.id = d.sale_id
+		LEFT JOIN (
+			SELECT debt_id, SUM(amount_ton) AS ton, SUM(amount_money) AS money
+			FROM debt_payments GROUP BY debt_id
+		) pay ON pay.debt_id = d.id
+		WHERE d.status IN ('open', 'partial', 'overdue')
+		ORDER BY d.due_at ASC, d.id ASC`)
+}
+
+func (r *LedgerRepo) UpdateDebtDue(ctx context.Context, debtID int64, dueAt time.Time) error {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE debts SET due_at = $2, reminded_at = NULL
+		WHERE id = $1 AND status IN ('open', 'partial', 'overdue')`, debtID, dueAt)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+// Summary is the day/month report: revenue, cost by average purchase price, profit, per brand and per day.
+func (r *LedgerRepo) Summary(ctx context.Context, from, to string) (Row, error) {
+	brands, err := r.query(ctx, `
+		WITH cost AS (
+			SELECT product_id, SUM(qty_ton * unit_price_ton) / NULLIF(SUM(qty_ton), 0) AS avg_ton
+			FROM receipts WHERE status = 'posted' AND unit_price_ton > 0
+			GROUP BY product_id
+		), s AS (
+			SELECT * FROM sales WHERE status = 'posted' AND doc_date BETWEEN $1::date AND $2::date
+		), w AS (
+			SELECT product_id, SUM(qty_ton) AS ton FROM write_offs
+			WHERE doc_date BETWEEN $1::date AND $2::date GROUP BY product_id
+		)
+		SELECT p.id AS product_id, p.name AS product_name, p.sku,
+		       p.conversion_factor::float8 AS conversion_factor,
+		       COUNT(s.id)::int AS sales_count,
+		       COALESCE(SUM(s.qty_ton), 0)::float8 AS qty_ton,
+		       COALESCE(SUM(s.qty_pcs), 0)::float8 AS qty_pcs,
+		       COALESCE(SUM(s.total_amount), 0)::float8 AS revenue,
+		       COALESCE(SUM(s.total_amount) FILTER (WHERE s.debt_id IS NULL), 0)::float8 AS paid,
+		       COALESCE(SUM(s.total_amount) FILTER (WHERE s.debt_id IS NOT NULL), 0)::float8 AS credit,
+		       c.avg_ton::float8 AS avg_cost_ton,
+		       CASE WHEN c.avg_ton IS NULL THEN NULL
+		            ELSE round(COALESCE(SUM(s.qty_ton), 0) * c.avg_ton, 2)::float8 END AS cost,
+		       CASE WHEN c.avg_ton IS NULL THEN NULL
+		            ELSE round(COALESCE(SUM(s.total_amount), 0) - COALESCE(SUM(s.qty_ton), 0) * c.avg_ton, 2)::float8 END AS profit,
+		       COALESCE(MAX(w.ton), 0)::float8 AS writeoff_ton
+		FROM products p
+		LEFT JOIN s ON s.product_id = p.id
+		LEFT JOIN cost c ON c.product_id = p.id
+		LEFT JOIN w ON w.product_id = p.id
+		WHERE p.is_active
+		GROUP BY p.id, p.name, p.sku, p.conversion_factor, c.avg_ton
+		ORDER BY revenue DESC, p.name`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	days, err := r.query(ctx, `
+		WITH cost AS (
+			SELECT product_id, SUM(qty_ton * unit_price_ton) / NULLIF(SUM(qty_ton), 0) AS avg_ton
+			FROM receipts WHERE status = 'posted' AND unit_price_ton > 0
+			GROUP BY product_id
+		)
+		SELECT s.doc_date::text AS day, s.product_id,
+		       SUM(s.qty_ton)::float8 AS qty_ton, SUM(s.qty_pcs)::float8 AS qty_pcs,
+		       SUM(s.total_amount)::float8 AS revenue,
+		       (SUM(s.total_amount) - SUM(s.qty_ton) * MAX(c.avg_ton))::float8 AS profit
+		FROM sales s
+		LEFT JOIN cost c ON c.product_id = s.product_id
+		WHERE s.status = 'posted' AND s.doc_date BETWEEN $1::date AND $2::date
+		GROUP BY s.doc_date, s.product_id
+		ORDER BY s.doc_date`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	return Row{"from": from, "to": to, "brands": brands, "days": days}, nil
+}
+
+func (r *LedgerRepo) Clients(ctx context.Context) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT c.id, c.name, COALESCE(c.phone, '') AS phone,
+		       COALESCE(s.money, 0)::float8 AS bought_money, COALESCE(s.ton, 0)::float8 AS bought_ton,
+		       COALESCE(s.cnt, 0)::int AS sales_count, s.last_date::text AS last_date,
+		       COALESCE(d.remain, 0)::float8 AS debt_remain
+		FROM counterparties c
+		LEFT JOIN (
+			SELECT buyer_id, SUM(total_amount) AS money, SUM(qty_ton) AS ton, COUNT(*) AS cnt, MAX(doc_date) AS last_date
+			FROM sales WHERE status = 'posted' GROUP BY buyer_id
+		) s ON s.buyer_id = c.id
+		LEFT JOIN (
+			SELECT d.buyer_id, SUM(d.amount_money - COALESCE(p.money, 0)) AS remain
+			FROM debts d
+			LEFT JOIN (SELECT debt_id, SUM(amount_money) AS money FROM debt_payments GROUP BY debt_id) p ON p.debt_id = d.id
+			WHERE d.status IN ('open', 'partial', 'overdue')
+			GROUP BY d.buyer_id
+		) d ON d.buyer_id = c.id
+		WHERE c.is_buyer OR s.cnt > 0
+		ORDER BY COALESCE(d.remain, 0) DESC, c.name`)
+}
+
+func (r *LedgerRepo) ClientCard(ctx context.Context, id int64) (Row, error) {
+	client, err := r.query(ctx, `
+		SELECT id, name, COALESCE(phone, '') AS phone, COALESCE(address, '') AS address
+		FROM counterparties WHERE id = $1`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(client) == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	sales, err := r.query(ctx, `
+		SELECT s.id, s.doc_number, s.doc_date::text AS doc_date, s.product_id, p.name AS product_name,
+		       p.conversion_factor::float8 AS conversion_factor,
+		       s.qty_ton::float8 AS qty_ton, s.qty_pcs::float8 AS qty_pcs, s.unit_price_ton::float8 AS unit_price_ton,
+		       s.total_amount::float8 AS total_amount, s.debt_id, s.status
+		FROM sales s JOIN products p ON p.id = s.product_id
+		WHERE s.buyer_id = $1
+		ORDER BY s.doc_date DESC, s.id DESC
+		LIMIT 200`, id)
+	if err != nil {
+		return nil, err
+	}
+	debts, err := r.query(ctx, `
+		SELECT d.id, d.amount_ton::float8 AS amount_ton, d.amount_money::float8 AS amount_money,
+		       COALESCE(pay.money, 0)::float8 AS paid_money,
+		       (d.amount_money - COALESCE(pay.money, 0))::float8 AS remain_money,
+		       d.due_at, d.created_at, d.returned_at, d.status, (d.status IN ('open', 'partial', 'overdue') AND d.due_at < now()) AS is_overdue
+		FROM debts d
+		LEFT JOIN (SELECT debt_id, SUM(amount_money) AS money FROM debt_payments GROUP BY debt_id) pay ON pay.debt_id = d.id
+		WHERE d.buyer_id = $1
+		ORDER BY d.created_at DESC
+		LIMIT 200`, id)
+	if err != nil {
+		return nil, err
+	}
+	payments, err := r.query(ctx, `
+		SELECT dp.id, dp.debt_id, dp.payment_date, dp.amount_money::float8 AS amount_money, dp.payment_method
+		FROM debt_payments dp JOIN debts d ON d.id = dp.debt_id
+		WHERE d.buyer_id = $1
+		ORDER BY dp.payment_date DESC
+		LIMIT 200`, id)
+	if err != nil {
+		return nil, err
+	}
+	return Row{"client": client[0], "sales": sales, "debts": debts, "payments": payments}, nil
+}
+
+func (r *LedgerRepo) Alerts(ctx context.Context) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT a.id, a.product_id, p.name AS product_name, p.sku, p.conversion_factor::float8 AS conversion_factor,
+		       a.stock_ton::float8 AS stock_ton, a.min_ton::float8 AS min_ton, a.created_at, a.seen_at
+		FROM stock_alerts a JOIN products p ON p.id = a.product_id
+		WHERE a.resolved_at IS NULL
+		ORDER BY a.seen_at NULLS FIRST, a.created_at DESC`)
+}
+
+func (r *LedgerRepo) SeeAlert(ctx context.Context, id int64) error {
+	_, err := r.pool.Exec(ctx, `UPDATE stock_alerts SET seen_at = now() WHERE id = $1 AND seen_at IS NULL`, id)
+	return err
+}
+
+// ClaimAlerts marks fresh alerts as notified and returns them, so each one is pushed once.
+func (r *LedgerRepo) ClaimAlerts(ctx context.Context) ([]Row, error) {
+	return r.query(ctx, `
+		UPDATE stock_alerts a SET notified_at = now()
+		FROM products p
+		WHERE p.id = a.product_id AND a.resolved_at IS NULL AND a.notified_at IS NULL
+		RETURNING a.id, p.name AS product_name, p.conversion_factor::float8 AS conversion_factor,
+		          a.stock_ton::float8 AS stock_ton, a.min_ton::float8 AS min_ton`)
+}

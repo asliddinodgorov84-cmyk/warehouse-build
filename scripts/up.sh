@@ -42,6 +42,7 @@ docker run -d --name boss-api \
   -e PUSH_PROVIDER=mock \
   -e DEBT_CHECK_INTERVAL="${DEBT_CHECK_INTERVAL:-1m}" \
   -e WORKER_BATCH_SIZE=100 \
+  -e LOGIN_PASSWORD="${LOGIN_PASSWORD:-}" \
   warehouse-boss-api
 
 for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -49,5 +50,6 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 1
 done
 echo
-echo "API: http://localhost:${API_PORT}   логин admin / password"
+echo "API: http://localhost:${API_PORT}   логины boss (руководитель) и admin (продавец), пароль из LOGIN_PASSWORD"
+echo "Если API не поднялся на новой базе: LOGIN_PASSWORD='ваш пароль' scripts/up.sh"
 echo "Телефон босса: в /Users/asliddin/mobile задайте EXPO_PUBLIC_API_URL=http://localhost:${API_PORT}"

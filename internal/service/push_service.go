@@ -122,6 +122,30 @@ func (s *PushService) NotifyDebtDue(ctx context.Context, debt *models.DebtOverdu
 	return errors.Join(problems...)
 }
 
+// NotifyOwner pushes a message to the owner's phones. With the record/mock
+// providers it stays in the boss site's alert list, not among debt notices.
+func (s *PushService) NotifyOwner(ctx context.Context, phones []string, title, body string, data map[string]string) error {
+	switch s.cfg.Provider {
+	case "telegram":
+		return s.sendTelegram(ctx, title, body, data)
+	case "firebase", "onesignal":
+		targets := uniquePhones(phones)
+		if len(targets) == 0 {
+			return fmt.Errorf("у владельца нет телефона")
+		}
+		var problems []error
+		for _, phone := range targets {
+			if err := s.send(ctx, phone, title, body, data); err != nil {
+				problems = append(problems, fmt.Errorf("%s: %w", phone, err))
+			}
+		}
+		return errors.Join(problems...)
+	default:
+		s.logger.Info("Owner notice kept in the app", zap.String("title", title), zap.String("body", body))
+		return nil
+	}
+}
+
 func uniquePhones(phones []string) []string {
 	seen := map[string]bool{}
 	var out []string

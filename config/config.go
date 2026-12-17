@@ -68,12 +68,8 @@ func Load() *Config {
 		}
 	}
 
-	// LOGIN_PASSWORD must come from the environment on hosted deploys.
-	// Local default stays "password" only when nothing is set.
+	// The admin/boss password comes only from the environment; there is no default.
 	loginPassword := os.Getenv("LOGIN_PASSWORD")
-	if loginPassword == "" && os.Getenv("PORT") == "" && os.Getenv("RENDER") == "" {
-		loginPassword = "password"
-	}
 
 	return &Config{
 		Server: ServerConfig{

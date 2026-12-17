@@ -24,18 +24,16 @@ type AccountRepo struct{ pool *pgxpool.Pool }
 
 func NewAccountRepo(pool *pgxpool.Pool) *AccountRepo { return &AccountRepo{pool: pool} }
 
+// Migrate prepares the two web logins: boss (role manager, sees everything) and
+// admin (role admin, the seller: sales and stock only). Both use LOGIN_PASSWORD.
 func (r *AccountRepo) Migrate(ctx context.Context, loginPassword string) error {
-	if strings.TrimSpace(loginPassword) == "" {
-		return fmt.Errorf("LOGIN_PASSWORD is required (set it in the environment)")
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(loginPassword), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
 	statements := []string{
 		`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS password_hash TEXT`,
 		`INSERT INTO app_users (username, full_name, role)
 		 VALUES ('boss', 'Руководитель', 'manager')
+		 ON CONFLICT (username) DO NOTHING`,
+		`INSERT INTO app_users (username, full_name, role)
+		 VALUES ('admin', 'Продавец', 'admin')
 		 ON CONFLICT (username) DO NOTHING`,
 		`INSERT INTO app_users (username, full_name, role)
 		 VALUES ('hikmat', 'Hikmat', 'worker'), ('azam', 'Azam', 'worker')
@@ -68,14 +66,10 @@ func (r *AccountRepo) Migrate(ctx context.Context, loginPassword string) error {
 			return err
 		}
 	}
-	_, err = r.pool.Exec(ctx, `
-		UPDATE app_users
-		SET password_hash = $1
-		WHERE username IN ('admin', 'boss') AND (password_hash IS NULL OR password_hash = '')`, string(hash))
-	if err != nil {
+	if err := r.syncLoginPassword(ctx, loginPassword); err != nil {
 		return err
 	}
-	_, err = r.pool.Exec(ctx, `
+	_, err := r.pool.Exec(ctx, `
 		INSERT INTO debt_notices (debt_id, phone, buyer_name, title, body)
 		SELECT d.id, COALESCE(c.phone, ''), c.name, 'Qarz muddati',
 		       'Qarz: ' || c.name || ', ' || trim(to_char(d.amount_ton, 'FM999990.000'))
@@ -86,6 +80,59 @@ func (r *AccountRepo) Migrate(ctx context.Context, loginPassword string) error {
 		WHERE d.status IN ('open', 'partial', 'overdue')
 		  AND NOT EXISTS (SELECT 1 FROM debt_notices n WHERE n.debt_id = d.id)`)
 	return err
+}
+
+// syncLoginPassword keeps admin and boss on the password from LOGIN_PASSWORD.
+// When the variable is empty the stored passwords stay as they are, and the
+// server refuses to start only if a login would be left without a password.
+func (r *AccountRepo) syncLoginPassword(ctx context.Context, password string) error {
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, username, COALESCE(password_hash, '')
+		FROM app_users WHERE username IN ('admin', 'boss')`)
+	if err != nil {
+		return err
+	}
+	type login struct {
+		id         int64
+		name, hash string
+	}
+	var logins []login
+	for rows.Next() {
+		var l login
+		if err := rows.Scan(&l.id, &l.name, &l.hash); err != nil {
+			rows.Close()
+			return err
+		}
+		logins = append(logins, l)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	var missing []string
+	for _, l := range logins {
+		if strings.TrimSpace(password) == "" {
+			if l.hash == "" {
+				missing = append(missing, l.name)
+			}
+			continue
+		}
+		if l.hash != "" && bcrypt.CompareHashAndPassword([]byte(l.hash), []byte(password)) == nil {
+			continue
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		if _, err := r.pool.Exec(ctx, `UPDATE app_users SET password_hash = $1 WHERE id = $2`, string(hash), l.id); err != nil {
+			return err
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("LOGIN_PASSWORD is required: %s have no password yet", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 func (r *AccountRepo) ByUsername(ctx context.Context, username string) (*Account, error) {

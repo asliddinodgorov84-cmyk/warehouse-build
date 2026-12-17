@@ -68,11 +68,14 @@ def main():
         fail(f"health: {health}")
     ok(f"API {API} отвечает")
 
-    login = data_of(call("POST", "/api/v1/auth/login", {"username": "admin", "password": "password"}))
+    password = os.environ.get("LOGIN_PASSWORD", "")
+    if not password:
+        fail("задайте LOGIN_PASSWORD: LOGIN_PASSWORD='…' python3 scripts/scenario.py")
+    login = data_of(call("POST", "/api/v1/auth/login", {"username": "boss", "password": password}))
     token = login.get("token")
     if not token:
         fail(f"нет токена: {login}")
-    ok(f"вход admin, пользователь {login.get('user', {}).get('full_name')}")
+    ok(f"вход boss, пользователь {login.get('user', {}).get('full_name')}")
 
     stamp = datetime.now(TZ).strftime("%H%M%S")
     supplier = data_of(call("POST", "/api/v1/counterparties", {

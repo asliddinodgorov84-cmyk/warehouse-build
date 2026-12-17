@@ -27,7 +27,7 @@ func (r *ProductRepo) Create(ctx context.Context, p *models.Product) error {
 
 func (r *ProductRepo) GetByID(ctx context.Context, id int64) (*models.Product, error) {
 	p := &models.Product{}
-	query := `SELECT id, sku, name, description, base_unit_id, secondary_unit_id,
+	query := `SELECT id, sku, name, COALESCE(description, ''), base_unit_id, secondary_unit_id,
 		conversion_factor, conversion_precision, weight_per_unit_kg, min_stock_ton,
 		is_active, created_at, updated_at FROM products WHERE id = $1`
 	err := r.pool.QueryRow(ctx, query, id).Scan(
@@ -57,7 +57,7 @@ func (r *ProductRepo) List(ctx context.Context, page, pageSize int, search strin
 	}
 
 	query := fmt.Sprintf(`
-		SELECT id, sku, name, description, base_unit_id, secondary_unit_id,
+		SELECT id, sku, name, COALESCE(description, ''), base_unit_id, secondary_unit_id,
 			conversion_factor, conversion_precision, weight_per_unit_kg, min_stock_ton,
 			is_active, created_at, updated_at
 		FROM products %s

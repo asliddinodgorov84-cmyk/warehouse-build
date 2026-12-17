@@ -1,106 +1,97 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { BossUser, Desk, clearSession, loadDesk, loadSession, login, saveSession } from './api';
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
+import { BossUser, Desk, clearSession, isBoss, loadDesk, loadSession, login, saveSession } from './api';
 import { Overview } from './pages/Overview';
-import { Debtors } from './pages/Debtors';
-import { Operations } from './pages/Operations';
+import { Stock } from './pages/Stock';
+import { Receipts } from './pages/Receipts';
+import { Sales } from './pages/Sales';
+import { Debts } from './pages/Debts';
+import { Reports } from './pages/Reports';
+import { WriteOffs } from './pages/WriteOffs';
+import { Inventory } from './pages/Inventory';
+import { Clients } from './pages/Clients';
 import { Loaders } from './pages/Loaders';
 import { Assistant } from './components/Assistant';
+import { Bell } from './components/Bell';
 import { ErrorCatch } from './components/ErrorCatch';
 import { Logo } from './components/Logo';
 import { Splash } from './components/Splash';
+import { Toggles } from './components/Toggles';
+import { PageProps, useToast } from './components/ui';
 import { prefersReducedMotion } from './motion';
+import { usePrefs } from './prefs';
+import type { Key } from './i18n';
 
-type Page = 'overview' | 'debts' | 'ops' | 'loaders' | 'admin';
+type Page = 'overview' | 'stock' | 'receipts' | 'sales' | 'debts' | 'reports' | 'writeoffs' | 'inventory' | 'clients' | 'loaders';
 
-const pages: { id: Page; title: string }[] = [
-  { id: 'overview', title: 'Обзор' },
-  { id: 'debts', title: 'Должники' },
-  { id: 'ops', title: 'Операции' },
-  { id: 'loaders', title: 'Грузчики' },
-  { id: 'admin', title: 'Админ' },
+const pages: { id: Page; title: Key; boss: boolean; render: (props: PageProps & { name: string }) => ReactNode }[] = [
+  { id: 'overview', title: 'navOverview', boss: true, render: (p) => <Overview desk={p.desk} name={p.name} /> },
+  { id: 'stock', title: 'navStock', boss: false, render: (p) => <Stock {...p} /> },
+  { id: 'receipts', title: 'navReceipts', boss: true, render: (p) => <Receipts {...p} /> },
+  { id: 'sales', title: 'navSales', boss: false, render: (p) => <Sales {...p} /> },
+  { id: 'debts', title: 'navDebts', boss: true, render: (p) => <Debts {...p} /> },
+  { id: 'reports', title: 'navReports', boss: true, render: (p) => <Reports {...p} /> },
+  { id: 'writeoffs', title: 'navWriteoffs', boss: true, render: (p) => <WriteOffs {...p} /> },
+  { id: 'inventory', title: 'navInventory', boss: true, render: (p) => <Inventory {...p} /> },
+  { id: 'clients', title: 'navClients', boss: true, render: (p) => <Clients {...p} /> },
+  { id: 'loaders', title: 'navLoaders', boss: true, render: (p) => <Loaders desk={p.desk} /> },
 ];
 
-function roleTitle(role: string) {
-  if (role === 'admin') return 'Администратор';
-  if (role === 'manager') return 'Руководитель';
-  return role;
-}
-
-function Atmosphere() {
+function Backdrop() {
   return (
-    <div className="aurora" aria-hidden="true">
+    <div className="bg-drift" aria-hidden="true">
       <span />
       <span />
       <span />
-      <i className="dust" />
     </div>
   );
 }
 
-function AdminDesk({ desk, user }: { desk: Desk; user: BossUser }) {
-  const stock = desk.stock.reduce((total, row) => total + Number(row.stock_ton || 0), 0);
-  return (
-    <section className="panel admin-desk">
-      <p className="kicker">Сессия</p>
-      <h2>{user.full_name}</h2>
-      <p className="muted">{user.username} · {roleTitle(user.role)}</p>
-      <div className="roster">
-        <article>
-          <span>Остаток</span>
-          <strong>{stock.toFixed(3)} т</strong>
-        </article>
-        <article>
-          <span>Продажи</span>
-          <strong>{desk.sales.filter((row) => row.status !== 'cancelled').length}</strong>
-        </article>
-        <article>
-          <span>Просрочено</span>
-          <strong>{desk.overdue.length}</strong>
-        </article>
-      </div>
-      <h2>Кто в системе</h2>
-      <ul className="people">
-        {desk.admins.length === 0 && <li>Активных администраторов нет</li>}
-        {desk.admins.map((row) => (
-          <li key={String(row.label || row.full_name)}>
-            <b>{row.full_name || '—'}</b>
-            <span>{row.is_active ? 'на линии' : 'не в смене'} · {row.label || 'админ'}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 export default function App() {
+  const { t } = usePrefs();
   const saved = loadSession();
   const [user, setUser] = useState<BossUser | null>(saved?.user ?? null);
   const [token, setToken] = useState<string | null>(saved?.token ?? null);
   const [desk, setDesk] = useState<Desk | null>(null);
-  const [page, setPage] = useState<Page>('overview');
+  const [page, setPage] = useState<Page>(isBoss(saved?.user) ? 'overview' : 'sales');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [splash, setSplash] = useState(() => !prefersReducedMotion());
   const [leaving, setLeaving] = useState(false);
+  const [toastNode, toast] = useToast();
   const endSplash = useCallback(() => setSplash(false), []);
   const signedIn = Boolean(token && user);
+  const boss = isBoss(user);
   const entered = signedIn && Boolean(desk) && !splash;
+  const visiblePages = pages.filter((item) => boss || !item.boss);
 
   useEffect(() => {
     document.body.dataset.screen = signedIn ? 'panel' : 'login';
   }, [signedIn]);
 
-  useEffect(() => {
+  const refresh = useCallback(async () => {
     if (!token) return;
     setBusy(true);
-    loadDesk(token)
-      .then((data) => {
-        setDesk(data);
-        setError('');
-      })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setBusy(false));
-  }, [token]);
+    try {
+      setDesk(await loadDesk(token, boss));
+      setError('');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (/нужен вход|unauthor/i.test(message)) {
+        clearSession();
+        setToken(null);
+        setUser(null);
+        setDesk(null);
+        return;
+      }
+      setError(message || t('error'));
+    } finally {
+      setBusy(false);
+    }
+  }, [token, boss, t]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
 
   async function onLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,11 +105,12 @@ export default function App() {
       window.setTimeout(() => {
         setLeaving(false);
         setBusy(false);
+        setPage(isBoss(payload.user) ? 'overview' : 'sales');
         setToken(payload.token);
         setUser(payload.user);
       }, prefersReducedMotion() ? 0 : 420);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ошибка входа');
+    } catch {
+      setError(t('loginFailed'));
       setBusy(false);
     }
   }
@@ -128,7 +120,6 @@ export default function App() {
     setToken(null);
     setUser(null);
     setDesk(null);
-    setPage('overview');
     setError('');
   }
 
@@ -142,60 +133,66 @@ export default function App() {
     return (
       <>
         {intro}
-        <div className={`login login-light${splash ? ' login-wait' : ''}${leaving ? ' login-leave' : ''}`}>
+        <div className={`login${splash ? ' login-wait' : ''}${leaving ? ' login-leave' : ''}`}>
+          <Backdrop />
+          <div className="login-top"><Toggles /></div>
           <div className="login-brand">
-            <Logo size={64} />
-            <p>Склад</p>
+            <Logo size={68} />
+            <p>{t('brand')}</p>
+            <span>{t('brandSub')}</span>
           </div>
           <form className="login-sheet" onSubmit={onLogin}>
-            <p className="kicker">Склад · командный вход</p>
-            <h1>Руководитель</h1>
-            <p className="muted">Остаток, продажи и просроченные долги.</p>
-            <input name="username" placeholder="Логин" autoComplete="username" />
-            <input name="password" placeholder="Пароль" type="password" autoComplete="current-password" />
+            <h1>{t('signInTitle')}</h1>
+            <p className="muted">{t('signInHint')}</p>
+            <input name="username" placeholder={t('login')} autoComplete="username" aria-label={t('login')} />
+            <input name="password" placeholder={t('password')} type="password" autoComplete="current-password" aria-label={t('password')} />
             {error && <p className="err">{error}</p>}
-            <button disabled={busy} aria-busy={busy}>
-              {busy ? <><i className="btn-spin" aria-hidden="true" />Вход…</> : 'Войти'}
+            <button className="btn wide" disabled={busy} aria-busy={busy}>
+              {busy ? <><i className="btn-spin" aria-hidden="true" />{t('signingIn')}</> : t('signIn')}
             </button>
           </form>
-          <Assistant desk={null} token={null} />
         </div>
+        <Assistant desk={null} token={null} />
       </>
     );
   }
 
+  const current = visiblePages.find((item) => item.id === page) ?? visiblePages[0];
+  const props: PageProps & { name: string } = { desk: desk as Desk, token, boss, onChanged: refresh, toast, name: user.full_name };
+
   return (
     <>
       {intro}
+      {toastNode}
       <div className="app app-enter">
-        <Atmosphere />
-        <div className="top">
-          <div>
-            <p className="kicker">Склад · {roleTitle(user.role)}</p>
-            <h1>{user.full_name}</h1>
-            <p className="muted">{busy ? 'Обновление данных' : 'Остаток, продажи, долги'}</p>
+        <Backdrop />
+        <header className="topbar">
+          <div className="brand-mark">
+            <Logo size={30} />
+            <b>{t('brand')}</b>
+            <span>{[user.full_name, boss ? t('roleBoss') : t('roleSeller')].filter((v, i, all) => all.indexOf(v) === i).join(' · ')}{busy ? ` · ${t('updating')}` : ''}</span>
           </div>
-          <button className="ghost" onClick={onLogout}>Выйти</button>
-        </div>
-        {error && <p className="err">{error}</p>}
-        <div className="stage">
-          {entered && desk && page === 'overview' && <Overview desk={desk} name={user.full_name} />}
-          {entered && desk && page === 'debts' && <Debtors desk={desk} />}
-          {entered && desk && page === 'ops' && <Operations desk={desk} />}
-          {entered && desk && page === 'loaders' && <Loaders desk={desk} />}
-          {entered && desk && page === 'admin' && <AdminDesk desk={desk} user={user} />}
-          {!desk && <p className="muted">Загрузка склада…</p>}
-        </div>
+          <div className="top-actions">
+            {boss && <Bell desk={desk} token={token} onChanged={refresh} toast={toast} />}
+            <Toggles />
+            <button type="button" className="btn ghost sm" onClick={onLogout}>{t('logout')}</button>
+          </div>
+        </header>
+        <main className="stage">
+          {error && <p className="err">{error}</p>}
+          {entered && desk && <ErrorCatch key={current.id}>{current.render(props)}</ErrorCatch>}
+          {!desk && <p className="muted">{t('loading')}</p>}
+        </main>
         {entered && (
-          <nav className="dock" aria-label="Меню">
-            {pages.map((item) => (
-              <button key={item.id} type="button" className={page === item.id ? 'on' : ''} onClick={() => setPage(item.id)}>
-                {item.title}
+          <nav className="dock" aria-label={t('menu')}>
+            {visiblePages.map((item) => (
+              <button key={item.id} type="button" className={current.id === item.id ? 'on' : ''} onClick={() => setPage(item.id)}>
+                {t(item.title)}
               </button>
             ))}
           </nav>
         )}
-        <Assistant desk={desk} token={token} autoOpen={entered} />
+        <Assistant desk={desk} token={token} boss={boss} onChanged={refresh} autoOpen={entered && boss} />
       </div>
     </>
   );

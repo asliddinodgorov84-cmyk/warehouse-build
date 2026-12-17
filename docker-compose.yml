@@ -33,7 +33,7 @@ services:
       DB_PASSWORD: postgres
       DB_NAME: warehouse
       DB_SSLMODE: disable
-      LOGIN_PASSWORD: ${LOGIN_PASSWORD:-password}
+      LOGIN_PASSWORD: ${LOGIN_PASSWORD:-}
       PUSH_PROVIDER: record
       DEBT_CHECK_INTERVAL: 1m
       WORKER_BATCH_SIZE: 100

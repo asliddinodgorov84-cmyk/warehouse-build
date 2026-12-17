@@ -20,7 +20,7 @@ func (r *CounterpartyRepo) Create(ctx context.Context, c *models.Counterparty) e
 
 func (r *CounterpartyRepo) GetByID(ctx context.Context, id int64) (*models.Counterparty, error) {
 	c := &models.Counterparty{}
-	query := `SELECT id, name, inn, phone, email, address, is_supplier, is_buyer, created_at, updated_at FROM counterparties WHERE id = $1`
+	query := `SELECT id, name, COALESCE(inn, ''), COALESCE(phone, ''), COALESCE(email, ''), COALESCE(address, ''), is_supplier, is_buyer, created_at, updated_at FROM counterparties WHERE id = $1`
 	err := r.pool.QueryRow(ctx, query, id).Scan(&c.ID, &c.Name, &c.INN, &c.Phone, &c.Email, &c.Address, &c.IsSupplier, &c.IsBuyer, &c.CreatedAt, &c.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -57,7 +57,7 @@ func (r *CounterpartyRepo) List(ctx context.Context, page, pageSize int, search 
 	}
 
 	query := fmt.Sprintf(`
-		SELECT id, name, inn, phone, email, address, is_supplier, is_buyer, created_at, updated_at
+		SELECT id, name, COALESCE(inn, ''), COALESCE(phone, ''), COALESCE(email, ''), COALESCE(address, ''), is_supplier, is_buyer, created_at, updated_at
 		FROM counterparties %s
 		ORDER BY name LIMIT $%d OFFSET $%d`, where, argIdx, argIdx+1)
 	args = append(args, pageSize, offset)
@@ -99,7 +99,7 @@ func (r *CounterpartyRepo) GetBuyers(ctx context.Context) ([]*models.Counterpart
 }
 
 func (r *CounterpartyRepo) listByType(ctx context.Context, supplier, buyer bool) ([]*models.Counterparty, error) {
-	query := `SELECT id, name, inn, phone, email, address, is_supplier, is_buyer, created_at, updated_at FROM counterparties WHERE is_supplier=$1 AND is_buyer=$2 ORDER BY name`
+	query := `SELECT id, name, COALESCE(inn, ''), COALESCE(phone, ''), COALESCE(email, ''), COALESCE(address, ''), is_supplier, is_buyer, created_at, updated_at FROM counterparties WHERE is_supplier=$1 AND is_buyer=$2 ORDER BY name`
 	rows, err := r.pool.Query(ctx, query, supplier, buyer)
 	if err != nil {
 		return nil, err

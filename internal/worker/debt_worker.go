@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 type DebtWorker struct {
 	debtRepo    *repository.DebtRepo
+	ledger      *repository.LedgerRepo
 	deviceRepo  *repository.DeviceRepo
 	pushService *service.PushService
 	logger      *zap.Logger
@@ -39,6 +41,11 @@ func NewDebtWorker(
 		cfg:         cfg,
 		stopCh:      make(chan struct{}),
 	}
+}
+
+// WatchStock makes each tick also tell the owner about stock under the minimum.
+func (w *DebtWorker) WatchStock(ledger *repository.LedgerRepo) {
+	w.ledger = ledger
 }
 
 func (w *DebtWorker) Start(ctx context.Context) {
@@ -93,7 +100,37 @@ func (w *DebtWorker) run(ctx context.Context) {
 	}
 }
 
+func (w *DebtWorker) notifyLowStock(ctx context.Context) {
+	if w.ledger == nil {
+		return
+	}
+	alerts, err := w.ledger.ClaimAlerts(ctx)
+	if err != nil {
+		w.logger.Error("Failed to claim low-stock alerts", zap.Error(err))
+		return
+	}
+	if len(alerts) == 0 {
+		return
+	}
+	phones, err := w.deviceRepo.ListPhonesByRole(ctx, "manager")
+	if err != nil {
+		w.logger.Error("Failed to load owner phones", zap.Error(err))
+	}
+	for _, alert := range alerts {
+		factor, _ := alert["conversion_factor"].(float64)
+		stock, _ := alert["stock_ton"].(float64)
+		minimum, _ := alert["min_ton"].(float64)
+		name, _ := alert["product_name"].(string)
+		body := fmt.Sprintf("%s: осталось %.0f мешк. (%.3f т), минимум %.0f мешк.", name, stock*factor, stock, minimum*factor)
+		data := map[string]string{"type": "low_stock", "alert_id": fmt.Sprint(alert["id"]), "product_name": name}
+		if err := w.pushService.NotifyOwner(ctx, phones, "Остаток ниже минимума", body, data); err != nil {
+			w.logger.Error("Failed to notify owner about low stock", zap.String("product", name), zap.Error(err))
+		}
+	}
+}
+
 func (w *DebtWorker) checkAndNotify(ctx context.Context) {
+	w.notifyLowStock(ctx)
 	due, err := w.debtRepo.ClaimDue(ctx, w.cfg.BatchSize)
 	if err != nil {
 		w.logger.Error("Failed to claim debts whose return time has arrived", zap.Error(err))

@@ -2,7 +2,7 @@
 
 Склад — это API на Go и PostgreSQL 16. Телефон босса (Expo) ходит в тот же API. Операторский стол открывается в браузере с того же адреса, что и API.
 
-Логин по умолчанию: `admin` / `password`.
+Два входа: `boss` — руководитель, видит всё; `admin` — продавец, видит только продажи и остатки без закупочных цен. Пароль у обоих один и задаётся только переменной `LOGIN_PASSWORD`; в коде пароля нет. На новой базе без этой переменной сервер не стартует. Сменили значение `LOGIN_PASSWORD` — после перезапуска действует новый пароль.
 
 ## Локальный запуск
 
@@ -32,7 +32,7 @@ cd /Users/asliddin/mobile
 npx expo start
 ```
 
-На эмуляторе Android адрес API — `http://10.0.2.2:8090`, не `localhost`. Вход в приложении: `admin` / `password`.
+На эмуляторе Android адрес API — `http://10.0.2.2:8090`, не `localhost`. Вход в приложении: `boss` и пароль из `LOGIN_PASSWORD`.
 
 ## Тестовый сценарий
 
@@ -46,7 +46,7 @@ npx expo start
 
 ```bash
 cd /Users/asliddin/warehouse-build
-API=http://localhost:8090 API_CONTAINER=boss-api python3 scripts/scenario.py
+LOGIN_PASSWORD='…' API=http://localhost:8090 API_CONTAINER=boss-api python3 scripts/scenario.py
 ```
 
 Пока часы не дошли до 15:00, долг из шага 2 остаётся открытым. В 15:00 тот же воркер отправит по нему такое же уведомление на зарегистрированные телефоны.
@@ -80,7 +80,9 @@ docker compose up -d --build
 | `DEBT_CHECK_INTERVAL` | Как часто искать наступившие сроки, например `1m` |
 | `WORKER_BATCH_SIZE` | Сколько долгов забирать за один проход |
 
-Перед выкладкой смените пароль Postgres и уберите демо-вход `admin` / `password`: он зашит в обработчике логина и подходит только для локальной проверки.
+Перед выкладкой смените пароль Postgres и задайте `LOGIN_PASSWORD` в окружении сервера.
+
+Когда остаток марки падает ниже минимума, воркер один раз шлёт владельцу «Остаток ниже минимума» (провайдеры `firebase`, `onesignal`, `telegram`). При `mock`/`record` уведомление видно только под колокольчиком на сайте.
 
 Схема создаётся из `warehouse_schema.sql` при первом старте пустого тома Postgres. Повторный `docker compose up` уже существующую базу не перезаписывает.
 
@@ -88,7 +90,7 @@ docker compose up -d --build
 
 ```bash
 curl -s http://SERVER:8080/health
-API=http://SERVER:8080 API_CONTAINER=warehouse-api python3 scripts/scenario.py
+LOGIN_PASSWORD='…' API=http://SERVER:8080 API_CONTAINER=warehouse-api python3 scripts/scenario.py
 ```
 
 Имя контейнера в compose — `warehouse-api`.

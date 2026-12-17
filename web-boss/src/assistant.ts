@@ -1,568 +1,675 @@
-import { Desk } from './api';
-import { dayKey, localDay, money, sum, tons } from './pages/format';
+import { Desk, Row, get, list } from './api';
+import type { Lang } from './i18n';
+import { withoutScenario } from './scenarioFilter';
+import { bags, bagsPerTon, dayKey, localDay, money, tons } from './pages/format';
+import { lastPriceTon } from './pages/Sales';
+import { debtLeft } from './pages/Overview';
 
-type Lang = 'uz' | 'ru';
+// Ёрдамчи answers only from warehouse data and never writes anything itself.
+// A sale typed as text comes back as a draft; the person confirms it in the chat.
 
-function todayKey() {
-  const date = new Date();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+export type SaleIntent = {
+  productId: number;
+  bags: number;
+  buyer: string;
+  priceBag: number;
+  credit: boolean;
+};
+
+export type Reply = { text: string; lang: Lang; draft?: SaleIntent };
+
+export type AskContext = { desk: Desk | null; token: string | null; boss: boolean; uiLang: Lang };
+
+// ---------- text normalisation ----------
+
+const latinPairs: [RegExp, string][] = [
+  [/o['’‘ʻ`]/g, 'ў'],
+  [/g['’‘ʻ`]/g, 'ғ'],
+  [/sh/g, 'ш'],
+  [/ch/g, 'ч'],
+  [/yo/g, 'ё'],
+  [/yu/g, 'ю'],
+  [/ya/g, 'я'],
+  [/ye/g, 'е'],
+];
+
+const latinLetters: Record<string, string> = {
+  a: 'а', b: 'б', c: 'с', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'ҳ', i: 'и', j: 'ж', k: 'к', l: 'л', m: 'м',
+  n: 'н', o: 'о', p: 'п', q: 'қ', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', w: 'в', x: 'х', y: 'й', z: 'з',
+};
+
+/** Lower-case Cyrillic form of a question, so Uzbek Latin and Cyrillic match the same words. */
+export function normalize(text: string) {
+  let out = text.toLowerCase();
+  for (const [pattern, to] of latinPairs) out = out.replace(pattern, to);
+  return out.replace(/[a-z]/g, (ch) => latinLetters[ch] ?? ch).replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
 }
 
-function live(rows: Record<string, any>[]) {
-  return rows.filter((row) => row.status !== 'cancelled');
+const uzWords = /(^|[\s,.!?])(сотдим|сотдик|сотди|сотилди|сотув|савдо|омбор|қолдиқ|колдик|қанча|канча|нечта|бугун|кеча|қарз|карз|насия|ҳисобот|хисобот|харидор|юкчи|ёрдам|ердам|салом|ассалом|нима|қоп|коп|борми|йук|йўқ|қилинг|айт|кўрсат|маслаҳат|фойда|тушум|кирим|ойлик|ҳафта)/;
+const ruWords = /(^|[\s,.!?])(сколько|какой|какие|продал|продали|продажи|остаток|остатки|долг|долги|должен|отч[её]т|мешк|покажи|кто|что|выручк|прибыл|приход|грузчик|склад|сегодня|вчера|месяц|подскаж|привет|здравствуй)/;
+
+/** Language of the question; Uzbek answers are always in Cyrillic. */
+export function language(question: string, fallback: Lang): Lang {
+  const raw = question.toLowerCase();
+  if (/[ўқғҳ]/.test(raw)) return 'uz';
+  const latin = raw.replace(/[^a-z]/g, '').length;
+  const cyr = raw.replace(/[^а-яё]/g, '').length;
+  if (latin >= 3 && latin > cyr) return 'uz';
+  if (/[ыщ]/.test(raw) || ruWords.test(raw) || /[а-я](ая|ое|ые|ть|ться|тся)([\s,.!?]|$)|(^|\s)(как|где|почему|зачем|завтра|можно|нужно)([\s,.!?]|$)/.test(raw)) return 'ru';
+  if (uzWords.test(normalize(raw))) return 'uz';
+  return fallback;
 }
 
-export function language(question: string): Lang {
-  const text = question.toLowerCase();
-  if (/[ўқғҳ]|o['’‘]|g['’‘]|qoldiq|қолдиқ|ombor|омбор|sotuv|сотув|savdo|савдо|qarz|қарз|yukchi|юкчи|yuklovchi|hisobot|ҳисобот|hisob|ҳисоб|salom|salam|салом|салам|qancha|қанча|bugun|бугун|tovar|tolan|тўлан|yordam|ёрдам|jordam|sizga|сизга|nima|нима|qanday|qandoq|қандай|qanaqa|қанақа|hozir|hazir|ҳозир|tonna|тонна|dona|дона|pul|пул|jo['’]q|жўқ/.test(text)) return 'uz';
-  return 'ru';
+// ---------- phrases ----------
+
+const phrases = {
+  ru: {
+    greet: 'Ассалому алейкум! Я Ёрдамчи. Спросите про остаток, продажи, долги или отчёт. Чтобы записать продажу, напишите, например: «продал 10 мешков М400 Рустаму в долг».',
+    help: 'Я умею:\n— показать остаток цемента по маркам, в мешках и тоннах;\n— рассказать о продажах за день, неделю или месяц;\n— показать долги и кто когда обещал вернуть;\n— собрать отчёт с выручкой и прибылью;\n— подсказать, на что обратить внимание;\n— подготовить продажу из текста. Записываю её только после вашего подтверждения.',
+    offTopic: 'Я отвечаю только про склад: остатки, приход, продажи, долги и отчёты.',
+    bossOnly: 'Это видит только руководитель.',
+    loading: 'Данные склада ещё загружаются.',
+    signedOut: 'Войдите в систему, и я отвечу по данным склада.',
+    failed: 'Не получилось загрузить данные: {error}',
+    unit: 'мешк.',
+    sum: 'сум',
+    stockHead: 'Остаток на складе: {bags} мешк., {tons} т.',
+    stockLine: '{name}: {bags} мешк. ({tons} т)',
+    stockLow: ' — ниже минимума ({min} мешк.)',
+    stockEmpty: 'Марок на складе пока нет.',
+    periodToday: 'за сегодня',
+    periodYesterday: 'за вчера',
+    periodWeek: 'за 7 дней',
+    periodMonth: 'за этот месяц',
+    salesHead: 'Продажи {period}: {bags} мешк. ({tons} т) на {sum} сум, продаж: {n}.\nОплачено {paid} сум, в долг {credit} сум.',
+    salesLine: '{name}: {bags} мешк., {sum} сум',
+    salesNone: 'Продаж {period} нет.',
+    debtsHead: 'Открытых долгов: {n} на {sum} сум. Просрочено: {late}.',
+    debtLine: '{name} — {sum} сум, обещал вернуть до {due}',
+    debtLate: ' (просрочено на {d} дн.)',
+    debtsNone: 'Открытых долгов нет.',
+    debtPerson: '{name} должен {sum} сум.',
+    debtPersonNone: 'У клиента {name} долгов нет.',
+    reportHead: 'Отчёт {period}:\nВыручка {revenue} сум (оплачено {paid}, в долг {credit}).\nПродано {bags} мешк. ({tons} т), продаж: {n}.\nПрибыль {profit} сум.',
+    reportBrand: '{name}: {bags} мешк., выручка {revenue}, прибыль {profit}',
+    reportNoCost: 'Нет цены закупки у: {names} — прибыль по ним не посчитана.',
+    reportWriteoff: 'Списано {bags} мешк.',
+    reportNone: 'Продаж {period} нет.',
+    receiptsHead: 'Последние приходы:',
+    receiptLine: '{date} · {name}: {bags} мешк., поставщик {supplier}, {price} сум за мешок',
+    receiptsNone: 'Приходов пока нет.',
+    loadersHead: 'Грузчики за этот месяц:',
+    loaderLine: '{name}: {tons} т, заработок {sum} сум',
+    loadersNone: 'Данных по грузчикам за этот месяц нет.',
+    hintsHead: 'На что обратить внимание:',
+    hintLow: '{name}: осталось {bags} мешк., минимум {min}.',
+    hintNegative: '{name}: остаток в минусе ({bags} мешк.). Проверьте приход или проведите инвентаризацию.',
+    hintOverdue: 'Просрочено долгов: {n} на {sum} сум. Дольше всех ждём от {name} — {d} дн.',
+    hintOld: 'Долгов старше 30 дней: {n}.',
+    hintNoCost: 'Нет цены закупки: {names}.',
+    hintsNone: 'Всё в порядке: остатки выше минимума, просроченных долгов нет.',
+    saleCheck: 'Проверьте продажу и нажмите «Подтвердить». Без подтверждения ничего не записывается.',
+    saleNoQty: 'Не понял количество. Напишите, например: «продал 10 мешков М400 Рустаму в долг».',
+    saleNoBrand: 'На складе нет ни одной марки. Сначала добавьте марку в разделе «Остатки».',
+    saleSaved: 'Записал: {buyer}, {name}, {bags} мешк. на {sum} сум — {pay}.',
+    saleCancelled: 'Отменено, ничего не записано.',
+    paid: 'оплачено',
+    credit: 'в долг',
+  },
+  uz: {
+    greet: 'Ассалому алайкум! Мен Ёрдамчиман. Қолдиқ, савдо, қарзлар ёки ҳисобот ҳақида сўранг. Савдони ёзиш учун, масалан, шундай ёзинг: «Рустамга 10 қоп М400 қарзга сотдим».',
+    help: 'Мен қуйидагиларни биламан:\n— цемент қолдиғини маркалар бўйича, қоп ва тоннада кўрсатаман;\n— кунлик, ҳафталик ёки ойлик савдони айтаман;\n— қарзларни ва ким қачон тўлашга ваъда берганини кўрсатаман;\n— тушум ва фойда билан ҳисобот тузаман;\n— нимага эътибор бериш кераклигини айтаман;\n— матндан савдо тайёрлайман. Уни фақат сиз тасдиқлаганингиздан кейин ёзаман.',
+    offTopic: 'Мен фақат омбор ҳақида жавоб бераман: қолдиқ, кирим, савдо, қарзлар ва ҳисоботлар.',
+    bossOnly: 'Буни фақат раҳбар кўради.',
+    loading: 'Омбор маълумотлари ҳали юкланмоқда.',
+    signedOut: 'Тизимга киринг, шунда омбор маълумотлари бўйича жавоб бераман.',
+    failed: 'Маълумотни юклаб бўлмади: {error}',
+    unit: 'қоп',
+    sum: 'сўм',
+    stockHead: 'Омборда ҳозир {bags} қоп, {tons} тонна бор.',
+    stockLine: '{name}: {bags} қоп ({tons} т)',
+    stockLow: ' — энг кам миқдордан паст ({min} қоп)',
+    stockEmpty: 'Омборда ҳали марка йўқ.',
+    periodToday: 'Бугунги',
+    periodYesterday: 'Кечаги',
+    periodWeek: 'Охирги 7 кунлик',
+    periodMonth: 'Шу ойги',
+    salesHead: '{period} савдо: {bags} қоп ({tons} т), жами {sum} сўм, {n} та савдо.\nТўланди: {paid} сўм, тўланмади: {credit} сўм.',
+    salesLine: '{name}: {bags} қоп, {sum} сўм',
+    salesNone: '{period} савдо йўқ.',
+    debtsHead: 'Очиқ қарзлар: {n} та, жами {sum} сўм. Муддати ўтгани: {late} та.',
+    debtLine: '{name} — {sum} сўм, {due} гача тўлашга ваъда берган',
+    debtLate: ' (муддати {d} кун ўтган)',
+    debtsNone: 'Очиқ қарз йўқ.',
+    debtPerson: '{name}нинг қарзи: {sum} сўм.',
+    debtPersonNone: '{name}нинг қарзи йўқ.',
+    reportHead: '{period} ҳисобот:\nТушум {revenue} сўм (тўланди {paid}, тўланмади {credit}).\nСотилди {bags} қоп ({tons} т), {n} та савдо.\nФойда {profit} сўм.',
+    reportBrand: '{name}: {bags} қоп, тушум {revenue}, фойда {profit}',
+    reportNoCost: '{names} учун харид нархи йўқ, фойда ҳисобланмади.',
+    reportWriteoff: 'Ҳисобдан чиқарилди: {bags} қоп.',
+    reportNone: '{period} савдо йўқ.',
+    receiptsHead: 'Охирги киримлар:',
+    receiptLine: '{date} · {name}: {bags} қоп, етказиб берувчи {supplier}, қопи {price} сўм',
+    receiptsNone: 'Ҳали кирим йўқ.',
+    loadersHead: 'Шу ойги юкчилар:',
+    loaderLine: '{name}: {tons} т, иш ҳақи {sum} сўм',
+    loadersNone: 'Шу ой юкчилар бўйича маълумот йўқ.',
+    hintsHead: 'Эътибор беринг:',
+    hintLow: '{name}: {bags} қоп қолди, энг ками {min} қоп бўлиши керак.',
+    hintNegative: '{name}: қолдиқ минусда ({bags} қоп). Киримни текширинг ёки инвентаризация қилинг.',
+    hintOverdue: 'Муддати ўтган қарзлар: {n} та, {sum} сўм. Энг узоқ кутаётганимиз — {name}, {d} кун.',
+    hintOld: '30 кундан эски қарзлар: {n} та.',
+    hintNoCost: 'Харид нархи йўқ: {names}.',
+    hintsNone: 'Ҳаммаси жойида: қолдиқлар етарли, муддати ўтган қарз йўқ.',
+    saleCheck: 'Савдони текширинг ва «Тасдиқлаш» тугмасини босинг. Тасдиқсиз ҳеч нарса ёзилмайди.',
+    saleNoQty: 'Миқдорни тушунмадим. Масалан, шундай ёзинг: «Рустамга 10 қоп М400 қарзга сотдим».',
+    saleNoBrand: 'Омборда ҳали марка йўқ. Аввал «Қолдиқ» бўлимида марка қўшинг.',
+    saleSaved: 'Ёзилди: {buyer}, {name}, {bags} қоп, {sum} сўм — {pay}.',
+    saleCancelled: 'Бекор қилинди, ҳеч нарса ёзилмади.',
+    paid: 'тўланди',
+    credit: 'тўланмади',
+  },
+} as const;
+
+type Phrase = keyof typeof phrases.ru;
+
+export function say(lang: Lang, key: Phrase, vars: Record<string, string | number> = {}) {
+  return phrases[lang][key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''));
 }
 
-function stockReport(desk: Desk, lang: Lang) {
-  const unit = lang === 'uz' ? 'tonna' : 'т';
-  const piece = lang === 'uz' ? 'dona' : 'шт.';
-  const lines = desk.stock
-    .slice()
-    .sort((a, b) => Number(b.stock_ton || 0) - Number(a.stock_ton || 0))
-    .slice(0, 5)
-    .map((row) => `${row.product_name || row.name || row.sku || (lang === 'uz' ? 'tovar' : 'товар')}: ${tons(row.stock_ton)} ${unit}`);
-  const total = `${tons(sum(desk.stock, 'stock_ton'))} ${unit}, ${sum(desk.stock, 'stock_pcs').toFixed(0)} ${piece}`;
-  if (lang === 'uz') {
-    const top = lines[0];
-    return top
-      ? `Omborda hozir ${total} bor. Eng ko'pi ${top}.`
-      : 'Omborda hozir tovar yo\'q.';
-  }
-  return [`Остаток: ${total}`, lines.length ? `Крупные позиции:\n${lines.join('\n')}` : 'Позиций на складе нет.'].join('\n');
+// ---------- data helpers ----------
+
+function productOf(desk: Desk, id: number) {
+  return desk.products.find((row) => Number(row.id) === id);
 }
 
-function salesReport(desk: Desk, lang: Lang) {
-  const sales = live(desk.sales).filter((row) => dayKey(row.doc_date) === todayKey());
-  const buyers = new Map(desk.buyers.map((row) => [Number(row.id), String(row.name)]));
-  const products = new Map(desk.products.map((row) => [Number(row.id), String(row.name)]));
-  const who = lang === 'uz' ? 'xaridor' : 'покупатель';
-  const whatName = lang === 'uz' ? 'tovar' : 'товар';
-  const lines = sales.slice(0, 5).map((row) => {
-    const where = buyers.get(Number(row.buyer_id)) || who;
-    const what = products.get(Number(row.product_id)) || whatName;
-    const unit = lang === 'uz' ? 'tonna' : 'т';
-    const moneyWord = lang === 'uz' ? " so'm" : '';
-    return `${what} dan ${tons(row.qty_ton)} ${unit}, xaridor ${where}, ${money(row.total_amount)}${moneyWord}.`;
-  });
-  const unit = lang === 'uz' ? 'tonna' : 'т';
-  const piece = lang === 'uz' ? 'dona' : 'шт.';
-  const head = `${tons(sum(sales, 'qty_ton'))} ${unit}, ${sum(sales, 'qty_pcs').toFixed(0)} ${piece}`;
-  const cash = money(sum(sales, 'total_amount'));
-  if (lang === 'uz') {
-    if (!sales.length) return 'Bugun savdo yo\'q.';
-    return `Bugun ${head} sotilgan, jami ${cash} so'm. ${lines[0] || ''}`;
-  }
-  return [`Продажи сегодня: ${head}`, `Сумма: ${cash}. Документов: ${sales.length}.`, lines.length ? lines.join('\n') : 'Сегодня продаж нет.'].join('\n');
-}
-
-function debtReport(desk: Desk, lang: Lang) {
-  const who = lang === 'uz' ? 'xaridor' : 'покупатель';
-  const lines = desk.overdue.slice(0, 5).map((row) => {
-    const name = row.buyer_name || row.name || who;
-    const unit = lang === 'uz' ? 'tonna' : 'т';
-    const pay = lang === 'uz' ? ' so\'m' : '';
-    return `${name}: ${tons(row.amount_ton || row.remaining_ton)} ${unit}, ${money(row.amount_money || row.remaining_money)}${pay}`;
-  });
-  if (lang === 'uz') {
-    return lines.length
-      ? `Muddati o'tgan qarz ${desk.overdue.length} ta. ${lines[0]}. Yaqin qarzi ${desk.soon.length} ta.`
-      : 'Muddati o\'tgan qarz yo\'q.';
-  }
-  return [`Просрочено: ${desk.overdue.length}. Со сроком впереди: ${desk.soon.length}.`, lines.length ? lines.join('\n') : 'Просроченных долгов нет.'].join('\n');
-}
-
-function loaderReport(desk: Desk, lang: Lang) {
-  const rows = desk.productivity.length ? desk.productivity : desk.loaders;
-  const fallback = lang === 'uz' ? 'yukchi' : 'грузчик';
-  const lines = rows.slice(0, 5).map((row) => {
-    const name = row.loader_name || row.full_name || row.name || fallback;
-    const moved = row.total_tons ?? row.tons_moved ?? 0;
-    const earned = row.total_earnings ?? row.earnings ?? 0;
-    const unit = lang === 'uz' ? 'tonna' : 'т';
-    const pay = lang === 'uz' ? ' so\'m' : '';
-    return `${name}: ${tons(moved)} ${unit}, ${money(earned)}${pay}`;
-  });
-  if (lang === 'uz') {
-    return [`Yukchilar ${desk.loaders.length} ta.`, lines.length ? lines.join('\n') : 'Hali ish haqi yo\'q.'].join('\n');
-  }
-  return [`Грузчиков в списке: ${desk.loaders.length}.`, lines.length ? lines.join('\n') : 'Выработки пока нет.'].join('\n');
-}
-
-function yoqWord(word: string) {
-  const head = word[0] || '';
-  if (head === 'Й' || head === 'Ж') return 'Йоқ';
-  if (head === head.toUpperCase() && head !== head.toLowerCase()) return 'Yoq';
-  return 'yoq';
-}
-
-export function ferghana(text: string) {
-  return text
-    .replace(/йўқ|жўқ|jo['’]q|yo['’]q/gi, yoqWord)
-    .replace(/\bhozir\b/gi, (word) => (word[0] === 'H' ? 'Hazir' : 'hazir'))
-    .replace(/yapti/g, 'yotti')
-    .replace(/\bqayerdan\b/g, 'qayoqdan')
-    .replace(/\bqayerda\b/g, 'qayoqda')
-    .replace(/\bqanday\b/g, 'qandoq')
-    .replace(/\bqanaqa\b/g, 'qandoq')
-    .replace(/\byana\b/g, 'jana')
-    .replace(/\bYana\b/g, 'Jana')
-    .replace(/\bsalom\b/gi, (word) => (word[0] === 'S' ? 'Salam' : 'salam'))
-    .replace(/\bhaa\b/gi, (word) => (word[0] === 'H' ? 'Ha' : 'ha'))
-    .replace(/\bha\b/gi, (word) => (word[0] === 'H' ? 'Ha' : 'ha'));
-}
-
-export function isTodayReport(question: string) {
-  const text = question.toLowerCase();
-  return /сегодняшн|bugungi|бугунги/.test(text)
-    || /(сегодня|bugun|бугун).*(отч[её]т|hisobot|ҳисобот)|(отч[её]т|hisobot|ҳисобот).*(сегодня|bugun|бугун)/.test(text);
-}
-
-function openDebtRows(desk: Desk) {
-  const rows = desk.openDebts.length
-    ? desk.openDebts
-    : [...desk.overdue, ...desk.soon.filter((row) => !desk.overdue.some((item) => item.id === row.id))];
-  return rows.slice().sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)));
-}
-
-function dueText(value: unknown, lang: Lang) {
-  const date = new Date(String(value || ''));
-  if (Number.isNaN(date.getTime())) return lang === 'uz' ? "muddat yozilmagan" : 'срок не указан';
-  const day = localDay(date);
-  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-  return `${day} ${time}`;
-}
-
-// Every number comes from the loaded desk; missing data is said out loud, never guessed.
-export function todayBrief(desk: Desk, lang: Lang = 'ru') {
-  const sales = live(desk.sales).filter((row) => dayKey(row.doc_date) === todayKey());
-  const paid = sales.filter((row) => !row.debt_id);
-  const credit = sales.filter((row) => row.debt_id);
-  const debts = openDebtRows(desk);
-  const now = Date.now();
-  const debtLines = debts.slice(0, 8).map((row) => {
-    const name = buyerName(desk, row);
-    const late = new Date(String(row.due_at)).getTime() <= now;
-    const when = dueText(row.due_at, lang);
-    if (lang === 'uz') {
-      return `${name}: ${money(row.amount_money)} so'm, ${tons(row.amount_ton)} tonna, muddat ${when}${late ? ", muddati o'tgan" : ''}`;
-    }
-    return `${name}: ${money(row.amount_money)} сум, ${tons(row.amount_ton)} т, до ${when}${late ? ' — просрочено' : ''}`;
-  });
-  const more = debts.length > debtLines.length ? debts.length - debtLines.length : 0;
-  const stockKnown = desk.stock.length > 0;
-
-  if (lang === 'uz') {
-    return [
-      `Bugungi hisobot, ${todayKey()}.`,
-      sales.length
-        ? `Sotildi: ${tons(sum(sales, 'qty_ton'))} tonna, ${sales.length} ta savdo, jami ${money(sum(sales, 'total_amount'))} so'm.`
-        : "Bugun savdo yo'q.",
-      credit.length
-        ? `Qarzga: ${money(sum(credit, 'total_amount'))} so'm, ${tons(sum(credit, 'qty_ton'))} tonna.`
-        : "Bugun qarzga sotilmagan.",
-      `Kassada bugun: ${money(sum(paid, 'total_amount'))} so'm, to'langan savdolardan.`,
-      stockKnown
-        ? `Omborda qoldi: ${tons(sum(desk.stock, 'stock_ton'))} tonna.`
-        : "Ombor qoldig'i haqida ma'lumot yo'q.",
-      debtLines.length
-        ? `Kim qarzdor:\n${debtLines.join('\n')}${more ? `\nYana ${more} ta qarz bor.` : ''}`
-        : "Ochiq qarz yo'q.",
-    ].join('\n');
-  }
-  return [
-    `Отчёт за сегодня, ${todayKey()}.`,
-    sales.length
-      ? `Продано: ${tons(sum(sales, 'qty_ton'))} т, продаж ${sales.length}, на сумму ${money(sum(sales, 'total_amount'))} сум.`
-      : 'Сегодня продаж нет.',
-    credit.length
-      ? `В долг: ${money(sum(credit, 'total_amount'))} сум, ${tons(sum(credit, 'qty_ton'))} т.`
-      : 'Сегодня в долг не продавали.',
-    `В кассе за сегодня: ${money(sum(paid, 'total_amount'))} сум (оплаченные продажи).`,
-    stockKnown
-      ? `Осталось на складе: ${tons(sum(desk.stock, 'stock_ton'))} т.`
-      : 'Данных об остатке на складе нет.',
-    debtLines.length
-      ? `Кто должен и до какого срока:\n${debtLines.join('\n')}${more ? `\nИ ещё долгов: ${more}.` : ''}`
-      : 'Открытых долгов нет.',
-  ].join('\n');
-}
-
-export function dayReport(desk: Desk, lang: Lang = 'ru') {
-  const text = [stockReport(desk, lang), salesReport(desk, lang), debtReport(desk, lang), loaderReport(desk, lang)].join('\n\n');
-  return lang === 'uz' ? ferghana(text) : text;
-}
-
-export function tapTapUchet(desk: Desk, lang: Lang) {
-  const sales = live(desk.sales);
-  const buyers = new Map(desk.buyers.map((row) => [Number(row.id), String(row.name)]));
-  const products = new Map(desk.products.map((row) => [Number(row.id), String(row.name)]));
-  const lines = sales.slice(0, 8).map((row) => {
-    const paid = !row.debt_id;
-    const mark = lang === 'uz' ? (paid ? 'to\'landi' : 'to\'lanmadi') : (paid ? 'оплачено' : 'долг');
-    const where = buyers.get(Number(row.buyer_id)) || (lang === 'uz' ? 'xaridor' : 'покупатель');
-    const what = products.get(Number(row.product_id)) || (lang === 'uz' ? 'tovar' : 'товар');
-    const unit = lang === 'uz' ? 'tonna' : 'т';
-    return `${dayKey(row.doc_date)} · ${what} → ${where}: ${tons(row.qty_ton)} ${unit} · ${mark}`;
-  });
-  const unpaid = sales.filter((row) => row.debt_id).length;
-  if (lang === 'uz') {
-    return [
-      'Hisobni oldim.',
-      `Savdo ${sales.length} ta. To'lanmagani ${unpaid} ta.`,
-      lines.length ? lines.join('\n') : 'Savdo yo\'q.',
-    ].join('\n');
-  }
-  return [
-    'Tap-tap учёт принят.',
-    `Продаж: ${sales.length}. Не оплачено: ${unpaid}.`,
-    lines.length ? lines.join('\n') : 'Продаж нет.',
-  ].join('\n');
-}
-
-const botName = 'Yordamchi';
-
-const uzOnes = ['nol', 'bir', 'ikki', 'uch', "to'rt", 'besh', 'olti', 'yetti', 'sakkiz', "to'qqiz"];
-const uzTens = ['', "o'n", 'yigirma', "o'ttiz", 'qirq', 'ellik', 'oltmish', 'yetmish', 'sakson', "to'qson"];
-
-function uzUnder100(value: number) {
-  if (value < 10) return uzOnes[value];
-  if (value < 20) return value === 10 ? "o'n" : `o'n ${uzOnes[value - 10]}`;
-  const ten = Math.floor(value / 10);
-  const one = value % 10;
-  return one ? `${uzTens[ten]} ${uzOnes[one]}` : uzTens[ten];
-}
-
-function uzCardinal(value: number): string {
-  const n = Math.floor(Math.abs(value));
-  if (n < 100) return uzUnder100(n);
-  if (n < 1000) {
-    const hundreds = Math.floor(n / 100);
-    const rest = n % 100;
-    const head = hundreds === 1 ? 'bir yuz' : `${uzOnes[hundreds]} yuz`;
-    return rest ? `${head} ${uzUnder100(rest)}` : head;
-  }
-  if (n < 1000000) {
-    const thousands = Math.floor(n / 1000);
-    const rest = n % 1000;
-    const head = thousands === 1 ? 'bir ming' : `${uzCardinal(thousands)} ming`;
-    return rest ? `${head} ${uzCardinal(rest)}` : head;
-  }
-  return String(n);
-}
-
-export function uzCyrillic(text: string) {
-  let out = '';
-  for (let i = 0; i < text.length; i += 1) {
-    const two = text.slice(i, i + 2);
-    const prev = i === 0 ? ' ' : text[i - 1];
-    const start = /[^A-Za-z]/.test(prev);
-    if (/^o['’ʻ]/i.test(two)) {
-      out += 'у';
-      i += 1;
-      continue;
-    }
-    if (/^g['’ʻ]/i.test(two)) {
-      out += 'г';
-      i += 1;
-      continue;
-    }
-    if (/^sh/i.test(two)) {
-      out += two[0] === 'S' ? 'Ш' : 'ш';
-      i += 1;
-      continue;
-    }
-    if (/^ch/i.test(two)) {
-      out += two[0] === 'C' ? 'Ч' : 'ч';
-      i += 1;
-      continue;
-    }
-    if (start && /^yo/i.test(two)) {
-      out += two[0] === 'Y' ? 'Ё' : 'ё';
-      i += 1;
-      continue;
-    }
-    if (start && /^yu/i.test(two)) {
-      out += two[0] === 'Y' ? 'Ю' : 'ю';
-      i += 1;
-      continue;
-    }
-    if (start && /^ya/i.test(two)) {
-      out += two[0] === 'Y' ? 'Я' : 'я';
-      i += 1;
-      continue;
-    }
-    if (start && /^ye/i.test(two)) {
-      out += two[0] === 'Y' ? 'Е' : 'е';
-      i += 1;
-      continue;
-    }
-    const ch = text[i];
-    const lower = ch.toLowerCase();
-    const letters: Record<string, string> = {
-      a: 'а', b: 'б', d: 'д', e: 'е', f: 'ф', g: 'г', h: 'х', i: 'и', j: 'ж', k: 'к', l: 'л', m: 'м', n: 'н', o: 'о', p: 'п', q: 'к', r: 'р', s: 'с', t: 'т', u: 'у', v: 'в', x: 'х', y: 'й', z: 'з',
+function brands(desk: Desk) {
+  return desk.stock.map((row) => {
+    const id = Number(row.product_id ?? row.id);
+    const product = productOf(desk, id);
+    const perTon = bagsPerTon(product ?? row);
+    return {
+      id,
+      name: String(row.name || row.product_name || product?.name || '—'),
+      sku: String(row.sku || product?.sku || ''),
+      perTon,
+      ton: Number(row.stock_ton || 0),
+      minTon: Number(row.min_stock_ton || product?.min_stock_ton || 0),
     };
-    const cyr = letters[lower];
-    if (!cyr) {
-      out += ch;
-      continue;
+  });
+}
+
+type Brand = ReturnType<typeof brands>[number];
+
+/** Brands named in the question: by full name or by a token such as «М400» or «400». */
+function brandsIn(desk: Desk, text: string): Brand[] {
+  return brands(desk).filter((brand) => {
+    const name = normalize(brand.name);
+    if (name && text.includes(name)) return true;
+    return name.split(/[\s\-–/]+/).some((token) => {
+      if (token.length < 3 || !/\d/.test(token)) return false;
+      const digits = token.replace(/^\D+/, '');
+      return text.includes(token) || new RegExp(`марк\\S*\\s+${digits}`).test(text);
+    });
+  });
+}
+
+function stem(word: string) {
+  const clean = normalize(word);
+  return clean.length > 4 ? clean.slice(0, -1) : clean;
+}
+
+/** A known buyer whose name appears in the question in any grammatical form. */
+function buyerIn(desk: Desk, text: string): Row | undefined {
+  const words = text.split(/[^a-zа-яўқғҳ0-9]+/i).filter(Boolean);
+  let best: { row: Row; size: number } | undefined;
+  for (const row of desk.buyers) {
+    const parts = String(row.name || '').split(/\s+/).filter((part) => part.length >= 3 && !/^(ип|ооо|чп|мчж|хк|ytt|mchj)$/i.test(part));
+    for (const part of parts) {
+      const head = stem(part);
+      if (head.length >= 3 && words.some((word) => word.startsWith(head)) && (!best || head.length > best.size)) {
+        best = { row, size: head.length };
+      }
     }
-    out += ch === lower ? cyr : cyr.toUpperCase();
   }
-  return out;
+  return best?.row;
 }
 
-export function voiceUzbek(text: string) {
-  return text
-    .replace(/(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)([.,](\d+))?/g, (_full, intPart: string, _mark?: string, frac?: string) => {
-      const whole = Number(String(intPart).replace(/[ \u00a0]/g, ''));
-      const head = uzCardinal(whole);
-      if (!frac) return head;
-      const trimmed = String(frac).replace(/0+$/, '');
-      if (!trimmed) return head;
-      return `${head} butun ${uzCardinal(Number(trimmed))}`;
-    })
-    .replace(/йўқ|жўқ/gi, 'йоқ')
-    .replace(/jo['’]q|yo['’]q/gi, 'yoq')
-    .replace(/[\n]+/g, '. ')
-    .replace(/[ \t]+/g, ' ')
-    .trim();
-}
+type Period = { from: string; to: string; key: 'periodToday' | 'periodYesterday' | 'periodWeek' | 'periodMonth' };
 
-export function speakUzbek(text: string) {
-  const clear = uzCyrillic(voiceUzbek(text)).replace(/жўк/g, 'жок').replace(/жук/g, 'жок');
-  const tuned = clear
-    .replace(/ёрдам/gi, 'яр-дам')
-    .replace(/йордам/gi, 'яр-дам')
-    .replace(/сизга/gi, 'сиз-га')
-    .replace(/нима/gi, 'нийма')
-    .replace(/бера/g, 'бэра');
-  return tuned
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => {
-      const words = sentence.replace(/[.!?]/g, '').split(/\s+/).map((word) => word.replace(/,/g, '')).filter(Boolean);
-      return words.length ? `${words.join(', ')}.` : sentence;
-    })
-    .join(' ')
-    .replace(/[ \t]+/g, ' ')
-    .trim();
-}
-
-export function isWake(text: string) {
-  const folded = text
-    .trim()
-    .toLowerCase()
-    .replace(/ё/g, 'е')
-    .replace(/й/g, 'и')
-    .replace(/ю/g, 'у')
-    .replace(/[^a-zа-я]/g, '');
-  return /yordam|jordam|ердам|урдам|иордам|yardam|salom|salam|салом|салам|assalom|ассалом|aleykum|alaykum|алейкум|алайкум/.test(folded);
-}
-
-export function wakeTalk(desk: Desk) {
-  const stock = stockReport(desk, 'uz').split('\n')[0];
-  const sales = salesReport(desk, 'uz').split('\n')[0];
-  const debt = debtReport(desk, 'uz').split('\n')[0];
-  return ferghana(`Assalomu alaykum, sizga nima yordam bera olaman? ${stock} ${sales} ${debt}`);
-}
-
-// Names come from the caller later. Keep both slots empty until then.
-const cementTypeNames: [string, string] = ['', ''];
-
-function buyerName(desk: Desk, row: Record<string, any>) {
-  const buyers = new Map(desk.buyers.map((item) => [Number(item.id), String(item.name)]));
-  return String(row.buyer_name || row.name || buyers.get(Number(row.buyer_id)) || 'xaridor');
-}
-
-function productName(desk: Desk, row: Record<string, any>) {
-  const products = new Map(desk.products.map((item) => [Number(item.id), String(item.name)]));
-  return String(row.product_name || row.name || products.get(Number(row.product_id)) || 'tovar');
-}
-
-function isReturn(row: Record<string, any>) {
-  const qty = Number(row.qty_ton ?? row.amount_ton ?? 0);
-  const status = String(row.status || '').toLowerCase();
-  const notes = String(row.notes || '').toLowerCase();
-  return qty < 0 || status === 'returned' || status === 'return' || /qayt|возврат|return|minus/.test(notes);
-}
-
-function returnsReport(desk: Desk) {
-  const rows = desk.sales.filter((row) => row.status !== 'cancelled' && isReturn(row));
-  if (!rows.length) return 'Qaytgan tovar yo\'q. Minus savdo ham yo\'q.';
-  const lines = rows.slice(0, 8).map((row) => {
-    const qty = Math.abs(Number(row.qty_ton) || 0);
-    return `${productName(desk, row)} dan ${tons(qty)} tonna qaytgan. Xaridor: ${buyerName(desk, row)}. Bu minus.`;
-  });
-  const sumTon = rows.reduce((total, row) => total + Math.abs(Number(row.qty_ton) || 0), 0);
-  return [`Qaytgan tovar, jami ${tons(sumTon)} tonna:`, ...lines].join('\n');
-}
-
-function missingReport(desk: Desk) {
-  const short = desk.stock.filter((row) => {
-    const ton = Number(row.stock_ton || 0);
-    const min = Number(row.min_stock_ton || row.min_ton || 0);
-    return ton <= 0 || (min > 0 && ton < min);
-  });
-  const odd = desk.stock.filter((row) => {
-    const factor = Number(row.conversion_factor || 0);
-    if (!factor) return false;
-    const expect = Number(row.stock_ton || 0) * factor;
-    return Math.abs(expect - Number(row.stock_pcs || 0)) > 1;
-  });
-  const lines = [
-    ...short.map((row) => `${productName(desk, row)} yetishmayapti. Omborda ${tons(row.stock_ton)} tonna bor.`),
-    ...odd.map((row) => `${productName(desk, row)} da tonna va dona mos kelmayapti. Tonna ${tons(row.stock_ton)}, dona ${Number(row.stock_pcs || 0).toFixed(0)}.`),
-  ];
-  return lines.length ? `Nima yetishmayapti:\n${lines.join('\n')}` : 'Hozir yetishmayotgan tovar yo\'q. Tonna va dona ham mos.';
-}
-
-function salesHistory(desk: Desk) {
-  const rows = desk.sales.filter((row) => row.status !== 'cancelled' && !isReturn(row)).slice(0, 8);
-  if (!rows.length) return 'Savdo tarixi yo\'q.';
-  const lines = rows.map((row) => {
-    const mark = row.debt_id ? 'to\'lanmadi' : 'to\'landi';
-    const day = dayKey(row.doc_date);
-    return `${day}: ${productName(desk, row)} dan ${tons(row.qty_ton)} tonna. Xaridor: ${buyerName(desk, row)}. ${money(row.total_amount)} so'm, ${mark}.`;
-  });
-  return `Savdo tarixi:\n${lines.join('\n')}`;
-}
-
-function debtDetails(desk: Desk) {
-  const rows = [...desk.overdue, ...desk.soon.filter((row) => !desk.overdue.some((item) => item.id === row.id))];
-  if (!rows.length) return 'Qarz tafsiloti yo\'q. Ochiq qarz ham yo\'q.';
-  const lines = rows.slice(0, 8).map((row) => {
-    const when = row.due_at ? dayKey(row.due_at) : 'muddat yo\'q';
-    const late = desk.overdue.some((item) => item.id === row.id) ? 'muddati o\'tgan' : 'muddati yaqin';
-    return `${buyerName(desk, row)}: ${tons(row.amount_ton || row.remaining_ton)} tonna, ${money(row.amount_money || row.remaining_money)} so'm. ${late}. Muddat: ${when}.`;
-  });
-  return `Qarz tafsiloti, ${rows.length} ta:\n${lines.join('\n')}`;
-}
-
-function warehouseStatus(desk: Desk) {
-  return [stockReport(desk, 'uz'), missingReport(desk), returnsReport(desk)].join('\n\n');
-}
-
-function whoTookDebt(desk: Desk) {
-  const seen = new Set<string>();
-  const lines: string[] = [];
-  for (const row of [...desk.overdue, ...desk.soon, ...live(desk.sales).filter((item) => item.debt_id)]) {
-    const name = buyerName(desk, row);
-    if (seen.has(name)) continue;
-    seen.add(name);
-    const ton = row.amount_ton || row.remaining_ton || row.qty_ton;
-    const pay = row.amount_money || row.remaining_money || row.total_amount;
-    lines.push(`${name}: ${tons(ton)} tonna, ${money(pay)} so'm, to'lanmadi`);
-    if (lines.length >= 8) break;
+function periodIn(text: string, fallback: Period['key'] = 'periodToday'): Period {
+  const today = new Date();
+  const back = (days: number) => {
+    const date = new Date();
+    date.setDate(date.getDate() - days);
+    return localDay(date);
+  };
+  if (/вчера|кеча/.test(text)) return { from: back(1), to: back(1), key: 'periodYesterday' };
+  if (/недел|ҳафта|хафта|7 дн|7 кун/.test(text)) return { from: back(6), to: localDay(), key: 'periodWeek' };
+  if (/месяц|месяч|ойлик|(^|\s)ой(да|ги|нинг)?(\s|$)|бу ой|шу ой/.test(text)) {
+    return { from: localDay(new Date(today.getFullYear(), today.getMonth(), 1)), to: localDay(), key: 'periodMonth' };
   }
-  return lines.length ? `Qarz olganlar:\n${lines.join('\n')}` : 'Qarz olgan odam yo\'q.';
+  if (/сегодня|бугун/.test(text)) return { from: localDay(), to: localDay(), key: 'periodToday' };
+  if (fallback === 'periodMonth') return { from: localDay(new Date(today.getFullYear(), today.getMonth(), 1)), to: localDay(), key: 'periodMonth' };
+  return { from: localDay(), to: localDay(), key: 'periodToday' };
 }
 
-function whoDidWhat(desk: Desk) {
-  const lines = live(desk.sales).slice(0, 8).map((row) => {
-    const mark = row.debt_id ? 'to\'lanmadi' : 'to\'landi';
-    return `${buyerName(desk, row)} ${productName(desk, row)} dan ${tons(row.qty_ton)} tonna olgan. ${money(row.total_amount)} so'm, ${mark}.`;
+function shortDue(value: unknown) {
+  const date = new Date(String(value || ''));
+  if (Number.isNaN(date.getTime())) return '—';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+// ---------- numbers in words ----------
+
+const numberWords: Record<string, number> = {
+  один: 1, одна: 1, одну: 1, одного: 1, два: 2, две: 2, двух: 2, три: 3, трех: 3, четыре: 4, пять: 5, шесть: 6, семь: 7,
+  восемь: 8, девять: 9, десять: 10, одиннадцать: 11, двенадцать: 12, тринадцать: 13, четырнадцать: 14, пятнадцать: 15,
+  шестнадцать: 16, семнадцать: 17, восемнадцать: 18, девятнадцать: 19, двадцать: 20, тридцать: 30, сорок: 40,
+  пятьдесят: 50, шестьдесят: 60, семьдесят: 70, восемьдесят: 80, девяносто: 90, сто: 100, двести: 200, триста: 300,
+  четыреста: 400, пятьсот: 500, шестьсот: 600, семьсот: 700, восемьсот: 800, девятьсот: 900,
+  бир: 1, икки: 2, уч: 3, тўрт: 4, турт: 4, беш: 5, олти: 6, етти: 7, саккиз: 8, тўққиз: 9, туккиз: 9,
+  ўн: 10, ун: 10, йигирма: 20, ўттиз: 30, уттиз: 30, қирқ: 40, кирк: 40, эллик: 50, еллик: 50, олтмиш: 60,
+  етмиш: 70, саксон: 80, тўқсон: 90, туксон: 90,
+};
+const multipliers: Record<string, number> = { юз: 100, тысяча: 1000, тысячи: 1000, тысяч: 1000, минг: 1000 };
+
+function wordValue(word: string) {
+  if (word in numberWords) return numberWords[word];
+  const bare = word.replace(/(та|тасини|тани)$/, '');
+  return bare !== word && bare in numberWords ? numberWords[bare] : undefined;
+}
+
+/** First number in the text, written with digits or with Russian/Uzbek words. */
+function firstNumber(text: string): number | undefined {
+  const digits = text.match(/(\d+(?:[.,]\d+)?)/);
+  const words = text.split(/\s+/);
+  let total = 0;
+  let current = 0;
+  let started = -1;
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i].replace(/[^а-яўқғҳ]/g, '');
+    const mult = multipliers[word];
+    const value = wordValue(word);
+    if (mult) {
+      current = (current || 1) * mult;
+      if (mult >= 1000) {
+        total += current;
+        current = 0;
+      }
+      if (started < 0) started = i;
+    } else if (value !== undefined) {
+      current += value;
+      if (started < 0) started = i;
+    } else if (started >= 0) {
+      break;
+    }
+  }
+  const fromWords = total + current;
+  if (digits && (!fromWords || text.indexOf(digits[1]) < text.indexOf(words[Math.max(started, 0)]))) {
+    return Number(digits[1].replace(',', '.'));
+  }
+  return fromWords || undefined;
+}
+
+// ---------- sale from text ----------
+
+const saleVerb = /(^|\s)(продал|продала|продали|продаю|отпустил|отпустила|отгрузил|отгрузила|сотдим|сотдик|сотдилар|сотди|бердим|бердик)(\s|$|[,.!])/;
+const creditWords = /в долг|долг|в кредит|рассрочк|потом отдаст|насия|қарзга|карзга|қарзга/;
+const paidWords = /оплатил|оплачено|оплатила|наличн|сразу|тўлади|тулади|тўланди|туланди|нақд|накд|пулини берди|пулга/;
+const saleNoise = new Set([
+  'продал', 'продала', 'продали', 'продаю', 'отпустил', 'отпустила', 'отгрузил', 'отгрузила', 'в', 'на', 'по', 'за', 'и', 'для',
+  'долг', 'долгу', 'кредит', 'мешок', 'мешка', 'мешков', 'мешки', 'тонн', 'тонна', 'тонны', 'тонну', 'т', 'сум', 'сума', 'сумм',
+  'цемент', 'цемента', 'марки', 'марка', 'клиенту', 'покупателю', 'наличными', 'оплатил', 'оплачено', 'сразу', 'сегодня', 'штук',
+  'сотдим', 'сотдик', 'сотдилар', 'сотди', 'бердим', 'бердик', 'қоп', 'коп', 'қопни', 'тонна', 'сўм', 'сум', 'қарзга', 'карзга',
+  'насияга', 'насия', 'нархи', 'нархда', 'дан', 'семент', 'сементни', 'цементни', 'бугун', 'нақд', 'накд', 'пулга', 'тўлади', 'та',
+]);
+
+function guessBuyer(text: string, lang: Lang, skip: Set<string>) {
+  const words = text.split(/[^а-яўқғҳa-z0-9-]+/i).filter(Boolean);
+  for (const word of words) {
+    if (saleNoise.has(word) || skip.has(word) || /\d/.test(word) || wordValue(word) !== undefined || multipliers[word] || word.length < 3) continue;
+    let name = word;
+    if (/(га|ка|қа)$/.test(name) && name.length > 4) name = name.slice(0, -2);
+    else if (lang === 'ru' && /[ую]$/.test(name) && name.length > 4) name = name.slice(0, -1);
+    else if (lang === 'ru' && /е$/.test(name) && name.length > 4) name = `${name.slice(0, -1)}а`;
+    return name[0].toUpperCase() + name.slice(1);
+  }
+  return '';
+}
+
+export function parseSale(desk: Desk, question: string, lang: Lang): SaleIntent | 'noQty' | 'noBrand' | null {
+  const text = normalize(question);
+  if (!saleVerb.test(text)) return null;
+  if (/\?|(^|\s)(что|кто|кому|сколько|когда|какие|какой|нима|ким|кимга|қанча|канча|нечта|қачон|качон)(\s|$)/.test(text)) return null;
+  const all = brands(desk);
+  if (!all.length) return 'noBrand';
+  const named = brandsIn(desk, text);
+  const brand = named[0] ?? all.slice().sort((a, b) => b.ton - a.ton)[0];
+
+  let rest = text;
+  let priceBag = 0;
+  const price = rest.match(/(?:по|нархи|нархда|нарҳи|баҳоси|за мешок)\s*(\d[\d\s]*\d|\d)/);
+  if (price) {
+    priceBag = Number(price[1].replace(/\s/g, ''));
+    rest = rest.replace(price[0], ' ');
+  }
+  const brandTokens = new Set<string>();
+  for (const item of named) {
+    for (const token of normalize(item.name).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
+      brandTokens.add(token);
+      rest = rest.replace(token, ' ');
+    }
+  }
+
+  const tonMatch = rest.match(/(\d+(?:[.,]\d+)?)\s*(?:тонн[а-я]*|т)(?=[\s,.!?]|$)/);
+  let count = 0;
+  if (tonMatch) {
+    count = Math.round(Number(tonMatch[1].replace(',', '.')) * brand.perTon);
+  } else {
+    count = Math.round(firstNumber(rest) ?? 0);
+  }
+  if (!(count > 0)) return 'noQty';
+
+  const buyerRow = buyerIn(desk, text);
+  const buyer = buyerRow ? String(buyerRow.name) : guessBuyer(rest, lang, brandTokens);
+  if (!priceBag) {
+    const last = lastPriceTon(desk.sales, brand.id);
+    priceBag = last > 0 ? Math.round(last / brand.perTon) : 0;
+  }
+  const credit = creditWords.test(text) && !paidWords.test(text);
+  return { productId: brand.id, bags: count, buyer, priceBag, credit };
+}
+
+// ---------- answers ----------
+
+function stockAnswer(desk: Desk, lang: Lang, text: string) {
+  const all = brands(desk);
+  if (!all.length) return say(lang, 'stockEmpty');
+  const named = brandsIn(desk, text);
+  const shown = named.length ? named : all;
+  const lines = shown.map((brand) => {
+    const low = brand.minTon > 0 && brand.ton < brand.minTon ? say(lang, 'stockLow', { min: bags(brand.minTon * brand.perTon) }) : '';
+    return say(lang, 'stockLine', { name: brand.name, bags: bags(brand.ton * brand.perTon), tons: tons(brand.ton) }) + low;
   });
-  return lines.length ? `Kim nima qilgan:\n${lines.join('\n')}` : 'Hali hech kim hech narsa qilmagan.';
+  if (named.length) return lines.join('\n');
+  const totalBags = all.reduce((acc, brand) => acc + brand.ton * brand.perTon, 0);
+  const totalTon = all.reduce((acc, brand) => acc + brand.ton, 0);
+  return [say(lang, 'stockHead', { bags: bags(totalBags), tons: tons(totalTon) }), ...lines].join('\n');
 }
 
-function incomingNotices(desk: Desk) {
-  const soonIds = new Set(desk.overdue.map((row) => row.id));
-  const rows = [
-    ...desk.overdue.map((row) => ({ row, kind: 'muddati o\'tgan' })),
-    ...desk.soon.filter((row) => !soonIds.has(row.id)).map((row) => ({ row, kind: 'muddati yaqin' })),
-  ];
-  const lines = rows.slice(0, 8).map(({ row, kind }) => `${buyerName(desk, row)}ning qarzi ${kind}: ${tons(row.amount_ton || row.remaining_ton)} tonna, ${money(row.amount_money || row.remaining_money)} so'm`);
-  const saleNotes = (desk.saleNotices || []).slice(0, 8).map((line) => `Bossga xabar: ${line}`);
-  const all = [...lines, ...saleNotes];
-  return all.length ? all.slice(0, 3).join('. ') + '.' : 'Kelgan xabar yo\'q.';
-}
-
-function bossSaleReport(desk: Desk) {
-  const admins = (desk.admins || []).filter((row) => row.is_active);
-  const idle = (desk.admins || []).filter((row) => !row.is_active);
-  const activeLine = admins.length
-    ? `Faol admin: ${admins.map((row) => row.full_name).join(', ')}.`
-    : 'Faol admin yo\'q.';
-  const idleLine = idle.length ? `Hozir ishlamayapti: ${idle.map((row) => row.full_name).join(', ')}.` : '';
-  const rows = desk.bossSales || [];
-  const lines = rows.slice(0, 3).map((row) => {
-    const ombor = row.warehouse_name ? String(row.warehouse_name) : 'ombor yozilmagan';
-    const admin = row.admin_name || row.admin_label || 'sotgan odam yozilmagan';
-    return `${tons(row.qty_ton)} tonna ${row.product_name || 'tovar'} ${ombor}dan chiqqan. Sotgan: ${admin}.`;
+function salesAnswer(desk: Desk, lang: Lang, text: string) {
+  const period = periodIn(text);
+  const named = new Set(brandsIn(desk, text).map((brand) => brand.id));
+  const rows = desk.sales.filter((row) => row.status !== 'cancelled'
+    && dayKey(row.doc_date) >= period.from && dayKey(row.doc_date) <= period.to
+    && (!named.size || named.has(Number(row.product_id))));
+  const label = say(lang, period.key);
+  if (!rows.length) return say(lang, 'salesNone', { period: label });
+  const perTon = (id: number) => bagsPerTon(productOf(desk, id));
+  const byBrand = new Map<number, { bags: number; sum: number }>();
+  let totalBags = 0;
+  let totalTon = 0;
+  let paid = 0;
+  let credit = 0;
+  for (const row of rows) {
+    const id = Number(row.product_id);
+    const count = Number(row.qty_ton || 0) * perTon(id);
+    const amount = Number(row.total_amount || 0);
+    const item = byBrand.get(id) ?? { bags: 0, sum: 0 };
+    item.bags += count;
+    item.sum += amount;
+    byBrand.set(id, item);
+    totalBags += count;
+    totalTon += Number(row.qty_ton || 0);
+    if (row.debt_id) credit += amount;
+    else paid += amount;
+  }
+  const head = say(lang, 'salesHead', {
+    period: label, bags: bags(totalBags), tons: tons(totalTon), sum: money(paid + credit), n: rows.length, paid: money(paid), credit: money(credit),
   });
-  const body = lines.length ? lines.join(' ') : 'Boss omboridan yangi savdo yo\'q.';
-  return [activeLine, idleLine, body].filter(Boolean).join('\n');
+  const lines = [...byBrand.entries()].map(([id, item]) => say(lang, 'salesLine', {
+    name: String(productOf(desk, id)?.name || '—'), bags: bags(item.bags), sum: money(item.sum),
+  }));
+  return [head, ...lines].join('\n');
 }
 
-function cementNotice() {
-  const [first, second] = cementTypeNames;
-  const one = first || 'birinchi sement, nomi keyin';
-  const two = second || 'ikkinchi sement, nomi keyin';
-  return `Ikki xil sement bor. Birinchisi: ${one}. Ikkinchisi: ${two}. Nomlari hali yo'q. Hozir aralashtirmang.`;
+async function debtsAnswer(ctx: AskContext, lang: Lang, text: string) {
+  const rows = withoutScenario(list(await get(ctx.token as string, '/ledger/debts')));
+  const buyer = buyerIn(ctx.desk as Desk, text);
+  if (buyer) {
+    const own = rows.filter((row) => Number(row.buyer_id) === Number(buyer.id));
+    if (!own.length) return say(lang, 'debtPersonNone', { name: String(buyer.name) });
+    const total = own.reduce((acc, row) => acc + Number(row.remain_money || 0), 0);
+    const lines = own.map((row) => say(lang, 'debtLine', { name: row.product_name || buyer.name, sum: money(row.remain_money), due: shortDue(row.due_at) })
+      + (row.is_overdue ? say(lang, 'debtLate', { d: Number(row.days_late || 0) }) : ''));
+    return [say(lang, 'debtPerson', { name: String(buyer.name), sum: money(total) }), ...lines].join('\n');
+  }
+  if (!rows.length) return say(lang, 'debtsNone');
+  const total = rows.reduce((acc, row) => acc + Number(row.remain_money || 0), 0);
+  const late = rows.filter((row) => row.is_overdue);
+  const sorted = [...late, ...rows.filter((row) => !row.is_overdue)];
+  const lines = sorted.slice(0, 8).map((row) => say(lang, 'debtLine', { name: row.buyer_name, sum: money(row.remain_money), due: shortDue(row.due_at) })
+    + (row.is_overdue ? say(lang, 'debtLate', { d: Number(row.days_late || 0) }) : ''));
+  return [say(lang, 'debtsHead', { n: rows.length, sum: money(total), late: late.length }), ...lines].join('\n');
 }
 
-function priceRule() {
-  return 'Narxni faqat boss o\'zgartiradi. Hikmat ham, Azam ham narxni o\'zgartira olmaydi.';
-}
-
-function roleRules() {
+async function reportAnswer(ctx: AskContext, lang: Lang, text: string) {
+  const period = periodIn(text, /прибыл|фойда|выручк|тушум/.test(text) ? 'periodMonth' : 'periodToday');
+  const data = await get(ctx.token as string, `/ledger/summary?from=${period.from}&to=${period.to}`);
+  const rows = withoutScenario(list(data?.brands));
+  const sold = rows.filter((row) => Number(row.qty_ton) > 0);
+  const label = say(lang, period.key);
+  if (!sold.length) return say(lang, 'reportNone', { period: label });
+  const add = (field: string) => sold.reduce((acc, row) => acc + Number(row[field] || 0), 0);
+  const factor = (row: Row) => Number(row.conversion_factor || 20);
+  const bagsSold = sold.reduce((acc, row) => acc + Number(row.qty_ton) * factor(row), 0);
+  const head = say(lang, 'reportHead', {
+    period: label,
+    revenue: money(add('revenue')),
+    paid: money(add('paid')),
+    credit: money(add('credit')),
+    bags: bags(bagsSold),
+    tons: tons(add('qty_ton')),
+    n: add('sales_count'),
+    profit: money(add('profit')),
+  });
+  const lines = sold.map((row) => say(lang, 'reportBrand', {
+    name: row.product_name, bags: bags(Number(row.qty_ton) * factor(row)), revenue: money(row.revenue), profit: row.profit == null ? '—' : money(row.profit),
+  }));
+  const noCost = sold.filter((row) => row.avg_cost_ton == null).map((row) => row.product_name);
+  const writeoff = rows.reduce((acc, row) => acc + Number(row.writeoff_ton || 0) * factor(row), 0);
   return [
-    'Hisobot bossga, Hikmatga va Azamga ketadi.',
-    'Hikmat va Azam yozadi: nima sotildi, qancha sotildi, qaysi ombordan chiqdi, kim qarz oldi va kim nima qildi. Operator ishini ham shular qiladi.',
-    'Narxni faqat boss o\'zgartiradi. Hikmat va Azam narxni o\'zgartirmaydi.',
-  ].join('\n');
+    head,
+    ...lines,
+    noCost.length ? say(lang, 'reportNoCost', { names: noCost.join(', ') }) : '',
+    writeoff > 0 ? say(lang, 'reportWriteoff', { bags: bags(writeoff) }) : '',
+  ].filter(Boolean).join('\n');
 }
 
-function soldFromWhere(desk: Desk) {
-  const known = (desk.bossSales || []).slice(0, 3);
-  if (known.length) {
-    return known.map((row) => `${tons(row.qty_ton)} tonna ${row.product_name || 'tovar'} ${row.warehouse_name || 'Asosiy ombor'}dan chiqqan. Xaridor yozuvi savdo qatorida.`).join(' ');
-  }
-  const lines = live(desk.sales).slice(0, 3).map((row) => {
-    return `${productName(desk, row)} dan ${tons(row.qty_ton)} tonna sotilgan. Xaridor ${buyerName(desk, row)}.`;
+async function receiptsAnswer(ctx: AskContext, lang: Lang) {
+  const rows = withoutScenario(list(await get(ctx.token as string, '/ledger/receipts?limit=5'))).filter((row) => row.status !== 'cancelled');
+  if (!rows.length) return say(lang, 'receiptsNone');
+  const lines = rows.map((row) => {
+    const perTon = bagsPerTon(productOf(ctx.desk as Desk, Number(row.product_id)));
+    return say(lang, 'receiptLine', {
+      date: String(row.doc_date).slice(0, 10),
+      name: row.product_name,
+      bags: bags(Number(row.qty_ton) * perTon),
+      supplier: row.supplier_name,
+      price: money(Number(row.unit_price_ton || 0) / perTon),
+    });
   });
-  return lines.length ? lines.join(' ') : 'Hozir savdo yo\'q.';
+  return [say(lang, 'receiptsHead'), ...lines].join('\n');
 }
 
-// Hisobot goes to the boss, Hikmat, and Azam.
-// The bot also covers returns, shortages, stock, sales history, debts, notices, and admins.
-export function answer(desk: Desk, question: string) {
-  const said = answerRaw(desk, question);
-  if (said.startsWith('Bu haqda')) return ferghana(said);
-  if (language(question) === 'ru' && !isWake(question)) return said;
-  return ferghana(said);
+function loadersAnswer(desk: Desk, lang: Lang) {
+  const rows = desk.productivity.length ? desk.productivity : desk.loaders;
+  if (!rows.length) return say(lang, 'loadersNone');
+  const lines = rows.slice(0, 8).map((row) => say(lang, 'loaderLine', {
+    name: row.loader_name || row.full_name || row.name || '—',
+    tons: tons(row.total_tons ?? row.tons_moved ?? 0),
+    sum: money(row.total_earnings ?? row.earnings ?? 0),
+  }));
+  return [say(lang, 'loadersHead'), ...lines].join('\n');
 }
 
-function answerRaw(desk: Desk, question: string) {
-  const text = question.toLowerCase();
-  if (isWake(text)) return wakeTalk(desk);
-  const duty = /hisobot|ҳисобот|отч|qoldiq|қолдиқ|ombor|омбор|sklad|склад|остат|sotuv|сотув|savdo|савдо|продаж|qarz|қарз|долг|займ|xabar|хабар|уведом|eslatma|эслатма|bildirish|admin|админ|hikmat|ҳикмат|azam|азам|operator|оператор|rol|роль|narx|нарх|baho|баҳо|цена|qayt|қайт|возврат|yetish|етиш|tarix|тарих|qayerdan|қаердан|ombordan|омбордан|nima qildi|нима қилди|kim nima|ким нима/;
-  if (!duty.test(text)) return 'Bu haqda malumotim yo\'q.';
-  const lang = language(text);
-  if (/(narx|нарх|baho|баҳо|цена).*(o['’‘]?zgart|ўзгарт|измен)|(o['’‘]?zgart|ўзгарт|измен).*(narx|нарх|baho|баҳо|цена)/.test(text)) return priceRule();
-  if (/sement|семент|cement|цемент/.test(text)) return cementNotice();
-  if (/qayt|қайт|возврат|minus|минус|refund/.test(text)) return returnsReport(desk);
-  if (/yetish|етиш|kam|кам|missing|нехват|qisqa|қисқа/.test(text)) return missingReport(desk);
-  if (isTodayReport(text)) return todayBrief(desk, lang);
-  if (/hisobot|ҳисобот|отч[её]т|отчет|hamma|ҳамма|barchasi/.test(text)) {
-    const extra = lang === 'uz' ? `\n${missingReport(desk)}\n${returnsReport(desk)}\n${bossSaleReport(desk)}` : '';
-    return `${dayReport(desk, lang)}${extra}`;
+/** Short warnings: low or negative stock, overdue and old debts, brands without a purchase price. */
+export function hints(desk: Desk, lang: Lang, boss: boolean) {
+  const items: string[] = [];
+  for (const brand of brands(desk)) {
+    if (brand.ton < 0) items.push(say(lang, 'hintNegative', { name: brand.name, bags: bags(brand.ton * brand.perTon) }));
+    else if (brand.minTon > 0 && brand.ton < brand.minTon) {
+      items.push(say(lang, 'hintLow', { name: brand.name, bags: bags(brand.ton * brand.perTon), min: bags(brand.minTon * brand.perTon) }));
+    }
   }
-  if (/qoldiq|қолдиқ|ombor|омбор|sklad|склад|остат/.test(text)) return warehouseStatus(desk);
-  if (/tarix|тарих|истори/.test(text)) return `${salesHistory(desk)}\n\n${bossSaleReport(desk)}`;
-  if (/qayerdan|қаердан|nechadan|нечадан|qaysi ombor|қайси омбор|ombordan|омбордан|sotuv|сотув|savdo|савдо|продаж/.test(text)) {
-    return `${salesHistory(desk)}\n\n${soldFromWhere(desk)}\n\n${bossSaleReport(desk)}`;
+  if (boss) {
+    const debts = desk.openDebts.length ? desk.openDebts : desk.overdue;
+    const now = Date.now();
+    const late = debts.filter((row) => new Date(String(row.due_at)).getTime() < now);
+    if (late.length) {
+      const oldest = late.slice().sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))[0];
+      const days = Math.max(0, Math.floor((now - new Date(String(oldest.due_at)).getTime()) / 86400000));
+      const owed = late.reduce((acc, row) => acc + debtLeft(row), 0);
+      const who = oldest.buyer_name || desk.buyers.find((row) => Number(row.id) === Number(oldest.buyer_id))?.name || '—';
+      items.push(say(lang, 'hintOverdue', { n: late.length, sum: money(owed), name: who, d: days }));
+    }
+    const old = debts.filter((row) => now - new Date(String(row.created_at || row.due_at)).getTime() > 30 * 86400000);
+    if (old.length) items.push(say(lang, 'hintOld', { n: old.length }));
+    const priced = new Set(desk.costs.filter((row) => row.avg_cost_ton != null).map((row) => Number(row.product_id)));
+    const noCost = brands(desk).filter((brand) => brand.ton > 0 && !priced.has(brand.id)).map((brand) => brand.name);
+    if (desk.costs.length && noCost.length) items.push(say(lang, 'hintNoCost', { names: noCost.join(', ') }));
   }
-  if (/hikmat|ҳикмат|azam|азам|admin|админ|operator|оператор|rol|роль/.test(text)) return `${roleRules()}\n\n${bossSaleReport(desk)}`;
-  if (/nima qildi|нима қилди|kim nima|ким нима|кто что/.test(text)) return whoDidWhat(desk);
-  if (/qarz|қарз|долг|займ/.test(text)) return `${debtDetails(desk)}\n\n${whoTookDebt(desk)}`;
-  if (/xabar|хабар|уведом|notification|eslatma|эслатма|bildirish/.test(text)) return incomingNotices(desk);
-  if (/tovar|товар|pul|пул/.test(text)) return warehouseStatus(desk);
-  return 'Bu haqda malumotim yo\'q.';
+  if (!items.length) return say(lang, 'hintsNone');
+  return [say(lang, 'hintsHead'), ...items.map((item) => `— ${item}`)].join('\n');
+}
+
+const intents = {
+  greet: /^(ассалом|салом|салам|привет|здравств|ердамчи|йордамчи|добрый)[а-я]*([\s,.!?]+(алайкум|алейкум|ердамчи|день|утро|вечер)[а-я]*)?[\s,.!?]*$/,
+  help: /что ты умеешь|что умеешь|помощь|помоги|как пользоваться|нима қила олас|нималар қила|ердам бер/,
+  hints: /подсказ|совет|что важно|на что обрат|внимани|маслаҳат|маслахат|нима муҳим|эътибор|огоҳ/,
+  debts: /долг|долж|задолж|қарз|карз|насия/,
+  receipts: /приход|привез|поступ|поставщ|закуп|кирим|келди|келган|олиб кел|етказиб/,
+  report: /отчет|выручк|прибыл|доход|итог|ҳисобот|хисобот|фойда|даромад|тушум|касса/,
+  loaders: /грузчик|юкчи|ҳаммол|хаммол/,
+  sales: /прода|продан|сотув|савдо|сотил|сотди|сотганмиз/,
+  stock: /остат|склад|цемент|семент|марк|мешк|сколько|тонн|осталось|есть ли|қолдиқ|колдик|омбор|қоп|коп|нечта|қанча|канча|борми|қолди|колди/,
+};
+
+export type Intent = 'greet' | 'help' | 'sale' | 'hints' | 'debts' | 'receipts' | 'report' | 'loaders' | 'sales' | 'stock' | 'offTopic';
+
+/** What the question is about. A typed sale wins over every question topic. */
+export function intentOf(desk: Desk | null, question: string): Intent {
+  const text = normalize(question);
+  if (intents.greet.test(text)) return 'greet';
+  if (intents.help.test(text)) return 'help';
+  if (desk && parseSale(desk, question, 'ru') !== null) return 'sale';
+  for (const name of ['hints', 'debts', 'receipts', 'report', 'loaders', 'sales', 'stock'] as const) {
+    if (intents[name].test(text)) return name;
+  }
+  return desk && brandsIn(desk, text).length ? 'stock' : 'offTopic';
+}
+
+/** Answer one question. Everything comes from the loaded desk or a fresh API call; nothing is written. */
+export async function ask(ctx: AskContext, question: string): Promise<Reply> {
+  const lang = language(question, ctx.uiLang);
+  const text = normalize(question);
+  const reply = (body: string, draft?: SaleIntent): Reply => ({ text: body, lang, draft });
+  const intent = intentOf(ctx.desk, question);
+  if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'greet')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'greet'));
+  if (intent === 'help') return reply(say(lang, 'help'));
+  if (intent === 'offTopic') return reply(say(lang, 'offTopic'));
+  if (!ctx.token) return reply(say(lang, 'signedOut'));
+  if (!ctx.desk) return reply(say(lang, 'loading'));
+  const desk = ctx.desk;
+
+  if (intent === 'sale') {
+    const sale = parseSale(desk, question, lang);
+    if (sale === 'noQty') return reply(say(lang, 'saleNoQty'));
+    if (sale === 'noBrand') return reply(say(lang, 'saleNoBrand'));
+    if (sale) return reply(say(lang, 'saleCheck'), sale);
+  }
+
+  const bossOnly = (run: () => Promise<string> | string) => (ctx.boss ? run() : say(lang, 'bossOnly'));
+  try {
+    switch (intent) {
+      case 'hints': return reply(hints(desk, lang, ctx.boss));
+      case 'debts': return reply(await bossOnly(() => debtsAnswer(ctx, lang, text)));
+      case 'receipts': return reply(await bossOnly(() => receiptsAnswer(ctx, lang)));
+      case 'report': return reply(await bossOnly(() => reportAnswer(ctx, lang, text)));
+      case 'loaders': return reply(await bossOnly(() => loadersAnswer(desk, lang)));
+      case 'sales': return reply(salesAnswer(desk, lang, text));
+      default: return reply(stockAnswer(desk, lang, text));
+    }
+  } catch (err) {
+    return reply(say(lang, 'failed', { error: err instanceof Error ? err.message : '' }));
+  }
+}
+
+/** Plain-text day report that the boss can send to the team. */
+export async function teamReport(ctx: AskContext, lang: Lang) {
+  if (!ctx.desk || !ctx.token) return say(lang, 'loading');
+  const parts = [
+    await reportAnswer(ctx, lang, ''),
+    stockAnswer(ctx.desk, lang, ''),
+    await debtsAnswer(ctx, lang, ''),
+    hints(ctx.desk, lang, ctx.boss),
+  ];
+  return parts.join('\n\n');
+}
+
+// ---------- voice ----------
+
+const uzOnes = ['нол', 'бир', 'икки', 'уч', 'тўрт', 'беш', 'олти', 'етти', 'саккиз', 'тўққиз'];
+const uzTens = ['', 'ўн', 'йигирма', 'ўттиз', 'қирқ', 'эллик', 'олтмиш', 'етмиш', 'саксон', 'тўқсон'];
+
+function uzNumber(value: number): string {
+  const n = Math.floor(Math.abs(value));
+  if (n < 10) return uzOnes[n];
+  if (n < 100) return [uzTens[Math.floor(n / 10)], n % 10 ? uzOnes[n % 10] : ''].filter(Boolean).join(' ');
+  if (n < 1000) return [`${uzOnes[Math.floor(n / 100)]} юз`, n % 100 ? uzNumber(n % 100) : ''].filter(Boolean).join(' ');
+  if (n < 1000000) return [`${uzNumber(Math.floor(n / 1000))} минг`, n % 1000 ? uzNumber(n % 1000) : ''].filter(Boolean).join(' ');
+  return [`${uzNumber(Math.floor(n / 1000000))} миллион`, n % 1000000 ? uzNumber(n % 1000000) : ''].filter(Boolean).join(' ');
+}
+
+/** Uzbek Cyrillic for speech: numbers become words, line breaks become pauses. */
+export function spokenUzbek(text: string) {
+  return text
+    .replace(/(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,](\d+))?/g, (_all, whole: string, frac?: string) => {
+      const head = uzNumber(Number(whole.replace(/[ \u00a0]/g, '')));
+      const tail = frac ? frac.replace(/0+$/, '') : '';
+      return tail ? `${head} бутун ${uzNumber(Number(tail))}` : head;
+    })
+    .replace(/[—–]/g, ',')
+    .replace(/\n+/g, '. ')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
+const cyrLatin: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', ғ: "g'", д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', қ: 'q',
+  л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ў: "o'", ф: 'f', х: 'x', ҳ: 'h', ц: 'ts',
+  ч: 'ch', ш: 'sh', ъ: "'", ь: '', э: 'e', ю: 'yu', я: 'ya', ы: 'i', щ: 'sh',
+};
+
+/** Latin spelling for the Uzbek neural voice, which reads Latin script. */
+export function uzLatin(text: string) {
+  return text.replace(/[а-яёўқғҳ]/gi, (ch, offset: number, all: string) => {
+    const lower = ch.toLowerCase();
+    let out = cyrLatin[lower] ?? ch;
+    if (lower === 'е' && (offset === 0 || /[\s.,!?«(—-]/.test(all[offset - 1]))) out = 'ye';
+    return ch === lower ? out : out.charAt(0).toUpperCase() + out.slice(1);
+  });
+}
+
+/** Uzbek text a Russian browser voice can read: letters it lacks become the closest Russian ones. */
+export function uzForRussianVoice(text: string) {
+  return spokenUzbek(text).replace(/ў/g, 'у').replace(/Ў/g, 'У').replace(/қ/g, 'к').replace(/Қ/g, 'К')
+    .replace(/ғ/g, 'г').replace(/Ғ/g, 'Г').replace(/ҳ/g, 'х').replace(/Ҳ/g, 'Х');
+}
+
+/** «Ёрдамчи» or a greeting said aloud opens the assistant. */
+export function isWake(text: string) {
+  return /ердамчи|ёрдамчи|йордамчи|ассалом|салом/.test(normalize(text));
 }
