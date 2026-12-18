@@ -19,7 +19,7 @@
 
 1. Скопируйте `.env.example` → `.env`, задайте свой `LOGIN_PASSWORD`.
 2. Не коммитьте `.env`, `*.db`, `*cookies*`, `backups/`.
-3. Схема БД: при первом деплое один раз выполните `warehouse_schema.sql` в Postgres (Shell на Render или `psql`).
+3. Схему БД вручную применять не нужно: при старте API сам выполняет `warehouse_schema.sql`, если таблицы `audit_log` ещё нет.
 
 Файлы, которые **можно удалить перед публикацией** (нужно ваше «да»): локальные куки, `.db`, папки `backups/`, если появятся. Скрипт `scripts/scenario.py` в gitignore не прячем — он для проверки с CLI; на Render он не запускается сам.
 
@@ -45,5 +45,4 @@
 3. Зайти на [render.com](https://render.com), войти через GitHub.
 4. New → Blueprint → выбрать репозиторий → применить `render.yaml`.
 5. В Environment задать `LOGIN_PASSWORD` (свой пароль, не из чата в git).
-6. Дождаться Deploy Live, открыть `https://ИМЯ.onrender.com`, проверить `/health` и экран входа.
-7. Один раз применить `warehouse_schema.sql` к базе (Render Shell / psql).
+6. Дождаться Deploy Live, открыть `https://ИМЯ.onrender.com`, проверить `/health` и экран входа. Схема на пустой базе поднимется сама при старте сервера.
