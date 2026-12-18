@@ -154,6 +154,7 @@ p { margin: 0; }
 .bg-drift span:nth-child(1) { top: -18vmax; left: -16vmax; }
 .bg-drift span:nth-child(2) { bottom: -22vmax; right: -18vmax; animation-duration: 30s; animation-delay: -8s; }
 .bg-drift span:nth-child(3) { top: 34%; left: 30%; width: 44vmax; height: 44vmax; animation-duration: 22s; animation-delay: -14s; }
+:root[data-theme='dark'] .bg-drift { display: none; }
 @keyframes drift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(8vmax, 5vmax, 0) scale(1.1); }
