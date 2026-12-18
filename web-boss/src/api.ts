@@ -172,6 +172,27 @@ export function createSale(token: string, draft: SaleDraft) {
   });
 }
 
+export type ReceiptDraft = {
+  supplierId: number;
+  productId: number;
+  qtyTon: number;
+  priceTon?: number;
+  notes?: string;
+  date?: string;
+};
+
+export function createReceipt(token: string, draft: ReceiptDraft) {
+  return send(token, 'POST', '/receipts', {
+    doc_number: docNumber('R'),
+    doc_date: draft.date || localDay(),
+    supplier_id: draft.supplierId,
+    product_id: draft.productId,
+    qty_ton: draft.qtyTon,
+    unit_price_ton: draft.priceTon && draft.priceTon > 0 ? draft.priceTon : undefined,
+    notes: draft.notes || '',
+  });
+}
+
 export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
   const today = new Date();
   const from = localDay(new Date(today.getFullYear(), today.getMonth(), 1));

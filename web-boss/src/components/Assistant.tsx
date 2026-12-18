@@ -1,14 +1,16 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Desk, createSale, deliverReport, findOrCreateParty, speechAudio } from '../api';
-import { SaleIntent, ask, hints, say, spokenUzbek, teamReport, uzLatin } from '../assistant';
+import { Desk, createReceipt, createSale, deliverReport, findOrCreateParty, speechAudio } from '../api';
+import {
+  LedgerDraft, ask, creditWords, hints, noWords, paidWords, say, spokenUzbek, teamReport, uzLatin, yesWords,
+} from '../assistant';
 import type { Key, Lang } from '../i18n';
 import { usePrefs } from '../prefs';
-import { bags, bagsPerTon, inDays, localInput, money } from '../pages/format';
+import { bags, bagsPerTon, inDays, localDay, localInput, money } from '../pages/format';
 import { Seg, errorText } from './ui';
 
-type SaleState = SaleIntent & { state: 'open' | 'saving' | 'done' | 'cancelled'; due: string; lang: Lang; error?: string };
-type Note = { id: number; role: 'user' | 'bot'; text: string; sale?: SaleState };
+type DraftState = LedgerDraft & { state: 'open' | 'saving' | 'done' | 'cancelled'; due: string; lang: Lang; error?: string };
+type Note = { id: number; role: 'user' | 'bot'; text: string; draft?: DraftState };
 
 const taps: { label: Key; boss: boolean }[] = [
   { label: 'tapToday', boss: true },
@@ -44,24 +46,29 @@ function browserVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
-function SaleCard({ desk, sale, onChange, onConfirm, onCancel }: {
+function DraftCard({ desk, draft, onChange, onConfirm, onCancel }: {
   desk: Desk;
-  sale: SaleState;
-  onChange: (patch: Partial<SaleState>) => void;
+  draft: DraftState;
+  onChange: (patch: Partial<DraftState>) => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const { t } = usePrefs();
-  const product = desk.products.find((row) => Number(row.id) === sale.productId);
+  const sale = draft.kind === 'sale';
+  const product = desk.products.find((row) => Number(row.id) === draft.productId);
   const perTon = bagsPerTon(product);
-  const stockTon = Number(desk.stock.find((row) => Number(row.product_id) === sale.productId)?.stock_ton || 0);
-  const locked = sale.state !== 'open';
+  const stockTon = Number(desk.stock.find((row) => Number(row.product_id) === draft.productId)?.stock_ton || 0);
+  const locked = draft.state !== 'open';
+  const parties = sale ? desk.buyers : desk.suppliers;
+  const known = parties.some((row) => String(row.name).trim().toLowerCase() === draft.party.trim().toLowerCase());
+  const needPay = sale && draft.credit === null;
+  const payValue = draft.credit === null ? '' : draft.credit ? 'credit' : 'paid';
   return (
     <div className="assist-confirm">
-      <b>{t('assistSaleTitle')}</b>
+      <b>{sale ? t('assistSaleTitle') : t('assistReceiptTitle')}</b>
       <label className="field">
         <span>{t('brandCol')}</span>
-        <select value={sale.productId} disabled={locked} onChange={(event) => onChange({ productId: Number(event.target.value) })}>
+        <select value={draft.productId} disabled={locked} onChange={(event) => onChange({ productId: Number(event.target.value) })}>
           {desk.stock.map((row) => {
             const id = Number(row.product_id);
             const factor = bagsPerTon(desk.products.find((item) => Number(item.id) === id));
@@ -72,43 +79,54 @@ function SaleCard({ desk, sale, onChange, onConfirm, onCancel }: {
       <div className="form-row">
         <label className="field">
           <span>{t('bagsLong')}</span>
-          <input type="number" min="1" step="1" value={sale.bags || ''} disabled={locked} onChange={(event) => onChange({ bags: Number(event.target.value) })} />
+          <input type="number" min="1" step="1" value={draft.bags || ''} disabled={locked} onChange={(event) => onChange({ bags: Number(event.target.value) })} />
         </label>
         <label className="field">
-          <span>{t('pricePerBag')}</span>
-          <input type="number" min="0" step="100" value={sale.priceBag || ''} disabled={locked} onChange={(event) => onChange({ priceBag: Number(event.target.value) })} />
+          <span>{sale ? t('pricePerBag') : t('priceBuyBag')}</span>
+          <input type="number" min="0" step="100" value={draft.priceBag || ''} disabled={locked} onChange={(event) => onChange({ priceBag: Number(event.target.value) })} />
         </label>
       </div>
       <label className="field">
-        <span>{t('buyer')}</span>
-        <input list="assist-buyers" value={sale.buyer} disabled={locked} onChange={(event) => onChange({ buyer: event.target.value })} />
-        <datalist id="assist-buyers">
-          {desk.buyers.map((row) => <option key={row.id} value={row.name} />)}
+        <span>{sale ? t('buyer') : t('supplier')}</span>
+        <input
+          list={sale ? 'assist-buyers' : 'assist-suppliers'}
+          value={draft.party}
+          disabled={locked}
+          onChange={(event) => onChange({ party: event.target.value, partyKnown: parties.some((row) => String(row.name).trim().toLowerCase() === event.target.value.trim().toLowerCase()) })}
+        />
+        <datalist id={sale ? 'assist-buyers' : 'assist-suppliers'}>
+          {parties.map((row) => <option key={row.id} value={row.name} />)}
         </datalist>
       </label>
-      {!locked && (
-        <Seg value={sale.credit ? 'credit' : 'paid'} onChange={(value) => onChange({ credit: value === 'credit' })}
-          options={[{ value: 'paid', label: t('paid') }, { value: 'credit', label: t('credit') }]} />
+      {!locked && !known && draft.party.trim() && <p className="muted">{t('assistNewParty')}</p>}
+      {sale && !locked && (
+        <Seg
+          value={payValue}
+          onChange={(value) => onChange({ credit: value === 'credit' })}
+          options={[{ value: 'paid', label: t('paid') }, { value: 'credit', label: t('credit') }]}
+        />
       )}
-      {sale.credit && (
+      {needPay && !locked && <p className="err">{t('assistPickPay')}</p>}
+      {sale && draft.credit && (
         <label className="field">
           <span>{t('promised')}</span>
-          <input type="datetime-local" value={sale.due} disabled={locked} onChange={(event) => onChange({ due: event.target.value })} />
+          <input type="datetime-local" value={draft.due} disabled={locked} onChange={(event) => onChange({ due: event.target.value })} />
         </label>
       )}
-      <p className={sale.bags / perTon > stockTon + 1e-9 ? 'err' : 'muted'}>
-        {money(sale.bags * sale.priceBag)} {t('sum')} · {t('inStock', { n: `${bags(stockTon * perTon)} ${t('bags')}` })}
+      <p className={sale && draft.bags / perTon > stockTon + 1e-9 ? 'err' : 'muted'}>
+        {money(draft.bags * draft.priceBag)} {t('sum')}
+        {sale ? <> · {t('inStock', { n: `${bags(stockTon * perTon)} ${t('bags')}` })}</> : null}
       </p>
-      {sale.error && <p className="err">{sale.error}</p>}
-      {sale.state === 'open' || sale.state === 'saving' ? (
+      {draft.error && <p className="err">{draft.error}</p>}
+      {draft.state === 'open' || draft.state === 'saving' ? (
         <div className="acts">
-          <button type="button" className="btn sm" disabled={sale.state === 'saving'} onClick={onConfirm}>
-            {sale.state === 'saving' ? <i className="btn-spin" aria-hidden="true" /> : t('confirm')}
+          <button type="button" className="btn sm" disabled={draft.state === 'saving' || needPay} onClick={onConfirm}>
+            {draft.state === 'saving' ? <i className="btn-spin" aria-hidden="true" /> : t('confirm')}
           </button>
-          <button type="button" className="btn soft sm" disabled={sale.state === 'saving'} onClick={onCancel}>{t('cancel')}</button>
+          <button type="button" className="btn soft sm" disabled={draft.state === 'saving'} onClick={onCancel}>{t('cancel')}</button>
         </div>
       ) : (
-        <span className="pill">{sale.state === 'done' ? t('saved') : t('cancel')}</span>
+        <span className="pill">{draft.state === 'done' ? t('saved') : t('cancel')}</span>
       )}
     </div>
   );
@@ -145,7 +163,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   }, [notes, open]);
 
   useEffect(() => {
-    setNotes((list) => (list.length === 1 && list[0].role === 'bot' && !list[0].sale ? [{ ...list[0], text: say(lang, 'greet') }] : list));
+    setNotes((list) => (list.length === 1 && list[0].role === 'bot' && !list[0].draft ? [{ ...list[0], text: say(lang, 'greet') }] : list));
     stopListening();
     stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -303,77 +321,160 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     setOpen(false);
   }
 
+  function openDraftNote(list: Note[] = notes) {
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      const note = list[i];
+      if (note.draft?.state === 'open') return note;
+    }
+    return undefined;
+  }
+
   async function push(question: string) {
     const text = question.trim();
     if (!text) return;
     setDraft('');
     setOpen(true);
+
+    const pending = openDraftNote();
+    if (pending?.draft) {
+      if (yesWords.test(text)) {
+        addNotes({ id: nextId(), role: 'user', text });
+        await confirmDraft(pending);
+        return;
+      }
+      if (noWords.test(text)) {
+        addNotes({ id: nextId(), role: 'user', text });
+        cancelDraft(pending);
+        return;
+      }
+      if (pending.draft.kind === 'sale' && pending.draft.credit === null) {
+        const norm = text.toLowerCase();
+        if (creditWords.test(norm) && !paidWords.test(norm)) {
+          addNotes({ id: nextId(), role: 'user', text });
+          patchDraft(pending.id, { credit: true });
+          const tip = say(pending.draft.lang, 'saleCheck');
+          addNotes({ id: nextId(), role: 'bot', text: tip });
+          void speak(tip, pending.draft.lang);
+          return;
+        }
+        if (paidWords.test(norm)) {
+          addNotes({ id: nextId(), role: 'user', text });
+          patchDraft(pending.id, { credit: false });
+          const tip = say(pending.draft.lang, 'saleCheck');
+          addNotes({ id: nextId(), role: 'bot', text: tip });
+          void speak(tip, pending.draft.lang);
+          return;
+        }
+      }
+    }
+
     addNotes({ id: nextId(), role: 'user', text });
     setThinking(true);
     try {
       const reply = await ask(ctx.current, text);
-      const sale = reply.draft
-        ? { ...reply.draft, state: 'open' as const, due: localInput(inDays(7)), lang: reply.lang }
+      const next = reply.draft
+        ? {
+          ...reply.draft,
+          // Prefer the exact party name if the person already typed a known one into a previous card.
+          state: 'open' as const,
+          due: localInput(inDays(7)),
+          lang: reply.lang,
+        }
         : undefined;
-      addNotes({ id: nextId(), role: 'bot', text: reply.text, sale });
+      addNotes({ id: nextId(), role: 'bot', text: reply.text, draft: next });
       void speak(reply.text, reply.lang);
     } finally {
       setThinking(false);
     }
   }
 
-  function patchSale(id: number, patch: Partial<SaleState>) {
-    setNotes((list) => list.map((note) => (note.id === id && note.sale ? { ...note, sale: { ...note.sale, ...patch } } : note)));
+  function patchDraft(id: number, patch: Partial<DraftState>) {
+    setNotes((list) => list.map((note) => (note.id === id && note.draft ? { ...note, draft: { ...note.draft, ...patch } } : note)));
   }
 
-  async function confirmSale(note: Note) {
-    const sale = note.sale;
+  async function confirmDraft(note: Note) {
+    const draft = note.draft;
     const { desk: current, token: key } = ctx.current;
-    if (!sale || !current || !key) return;
-    const product = current.products.find((row) => Number(row.id) === sale.productId);
+    if (!draft || !current || !key) return;
+    const product = current.products.find((row) => Number(row.id) === draft.productId);
     const perTon = bagsPerTon(product);
-    const stockTon = Number(current.stock.find((row) => Number(row.product_id) === sale.productId)?.stock_ton || 0);
-    const qtyTon = Math.round((sale.bags / perTon) * 1000) / 1000;
-    if (!product || !sale.buyer.trim() || !(sale.bags > 0) || !(sale.priceBag > 0)) {
-      patchSale(note.id, { error: t('required') });
+    const stockTon = Number(current.stock.find((row) => Number(row.product_id) === draft.productId)?.stock_ton || 0);
+    const qtyTon = Math.round((draft.bags / perTon) * 1000) / 1000;
+    if (!product || !draft.party.trim() || !(draft.bags > 0)) {
+      patchDraft(note.id, { error: t('required') });
       return;
     }
-    if (qtyTon > stockTon + 1e-9) {
-      patchSale(note.id, { error: `${t('notEnough')}: ${bags(stockTon * perTon)} ${t('bags')}` });
-      return;
+    if (draft.kind === 'sale') {
+      if (draft.credit === null) {
+        patchDraft(note.id, { error: t('assistPickPay') });
+        return;
+      }
+      if (!(draft.priceBag > 0)) {
+        patchDraft(note.id, { error: t('required') });
+        return;
+      }
+      if (qtyTon > stockTon + 1e-9) {
+        patchDraft(note.id, { error: `${t('notEnough')}: ${bags(stockTon * perTon)} ${t('bags')}` });
+        return;
+      }
     }
-    patchSale(note.id, { state: 'saving', error: undefined });
+    patchDraft(note.id, { state: 'saving', error: undefined });
     try {
-      const buyerId = await findOrCreateParty(key, current.buyers, sale.buyer, '', 'buyer');
-      await createSale(key, {
-        buyerId,
-        productId: sale.productId,
-        qtyTon,
-        priceTon: Math.round(sale.priceBag * perTon * 100) / 100,
-        credit: sale.credit,
-        dueAt: sale.credit ? new Date(sale.due).toISOString() : undefined,
-        notes: 'Ёрдамчи',
-      });
-      patchSale(note.id, { state: 'done' });
-      const saved = say(sale.lang, 'saleSaved', {
-        buyer: sale.buyer.trim(),
-        name: String(product.name),
-        bags: bags(sale.bags),
-        sum: money(sale.bags * sale.priceBag),
-        pay: say(sale.lang, sale.credit ? 'credit' : 'paid'),
-      });
-      addNotes({ id: nextId(), role: 'bot', text: saved });
-      void speak(saved, sale.lang);
+      if (draft.kind === 'sale') {
+        const buyerId = await findOrCreateParty(key, current.buyers, draft.party, '', 'buyer');
+        await createSale(key, {
+          buyerId,
+          productId: draft.productId,
+          qtyTon,
+          priceTon: Math.round(draft.priceBag * perTon * 100) / 100,
+          credit: Boolean(draft.credit),
+          dueAt: draft.credit ? new Date(draft.due).toISOString() : undefined,
+          notes: 'Ёрдамчи',
+        });
+        patchDraft(note.id, { state: 'done' });
+        const saved = say(draft.lang, 'saleSaved', {
+          buyer: draft.party.trim(),
+          name: String(product.name),
+          bags: bags(draft.bags),
+          sum: money(draft.bags * draft.priceBag),
+          pay: say(draft.lang, draft.credit ? 'credit' : 'paid'),
+        });
+        addNotes({ id: nextId(), role: 'bot', text: saved });
+        void speak(saved, draft.lang);
+      } else {
+        const supplierId = await findOrCreateParty(key, current.suppliers, draft.party, '', 'supplier');
+        await createReceipt(key, {
+          supplierId,
+          productId: draft.productId,
+          qtyTon,
+          priceTon: draft.priceBag > 0 ? Math.round(draft.priceBag * perTon * 100) / 100 : undefined,
+          notes: 'Ёрдамчи',
+          date: localDay(),
+        });
+        patchDraft(note.id, { state: 'done' });
+        const priceBit = draft.priceBag > 0
+          ? (draft.lang === 'uz' ? `, қопи ${money(draft.priceBag)} сўм` : `, ${money(draft.priceBag)} сум за мешок`)
+          : '';
+        const saved = say(draft.lang, 'receiptSaved', {
+          supplier: draft.party.trim(),
+          name: String(product.name),
+          bags: bags(draft.bags),
+          price: priceBit,
+        });
+        addNotes({ id: nextId(), role: 'bot', text: saved });
+        void speak(saved, draft.lang);
+      }
       await onChanged?.();
     } catch (err) {
       // Server messages are Russian; in Uzbek mode show only the Uzbek text.
-      patchSale(note.id, { state: 'open', error: lang === 'uz' ? t('assistSaveFailed') : errorText(err, t('assistSaveFailed')) });
+      patchDraft(note.id, { state: 'open', error: lang === 'uz' ? t('assistSaveFailed') : errorText(err, t('assistSaveFailed')) });
     }
   }
 
-  function cancelSale(note: Note) {
-    patchSale(note.id, { state: 'cancelled' });
-    addNotes({ id: nextId(), role: 'bot', text: say(note.sale?.lang ?? lang, 'saleCancelled') });
+  function cancelDraft(note: Note) {
+    const kind = note.draft?.kind ?? 'sale';
+    patchDraft(note.id, { state: 'cancelled' });
+    addNotes({ id: nextId(), role: 'bot', text: say(note.draft?.lang ?? lang, kind === 'receipt' ? 'receiptCancelled' : 'saleCancelled') });
   }
 
   useEffect(() => {
@@ -460,11 +561,11 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
             {notes.map((note) => (
               <div key={note.id} className={`assist-note ${note.role}`}>
                 <p className={note.role}>{note.text}</p>
-                {note.sale && desk && (
-                  <SaleCard desk={desk} sale={note.sale}
-                    onChange={(patch) => patchSale(note.id, patch)}
-                    onConfirm={() => void confirmSale(note)}
-                    onCancel={() => cancelSale(note)} />
+                {note.draft && desk && (
+                  <DraftCard desk={desk} draft={note.draft}
+                    onChange={(patch) => patchDraft(note.id, patch)}
+                    onConfirm={() => void confirmDraft(note)}
+                    onCancel={() => cancelDraft(note)} />
                 )}
               </div>
             ))}

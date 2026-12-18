@@ -6,17 +6,24 @@ import { lastPriceTon } from './pages/Sales';
 import { debtLeft } from './pages/Overview';
 
 // Ёрдамчи answers only from warehouse data and never writes anything itself.
-// A sale typed as text comes back as a draft; the person confirms it in the chat.
+// A sale or receipt from text comes back as a draft; the person confirms it in the chat.
 
-export type SaleIntent = {
+export type LedgerDraft = {
+  kind: 'sale' | 'receipt';
   productId: number;
   bags: number;
-  buyer: string;
+  /** Buyer for a sale, supplier for a receipt. */
+  party: string;
+  partyKnown: boolean;
   priceBag: number;
-  credit: boolean;
+  /** Sale only: null means payment was not said and must be chosen before save. */
+  credit: boolean | null;
 };
 
-export type Reply = { text: string; lang: Lang; draft?: SaleIntent };
+/** @deprecated Use LedgerDraft; kept as an alias for older imports. */
+export type SaleIntent = LedgerDraft;
+
+export type Reply = { text: string; lang: Lang; draft?: LedgerDraft };
 
 export type AskContext = { desk: Desk | null; token: string | null; boss: boolean; uiLang: Lang };
 
@@ -64,7 +71,7 @@ export function language(question: string, fallback: Lang): Lang {
 
 const phrases = {
   ru: {
-    greet: 'Ассалому алейкум! Я Ёрдамчи. Спросите про остаток, продажи, долги или отчёт. Чтобы записать продажу, напишите, например: «продал 10 мешков М400 Рустаму в долг».',
+    greet: 'Ассалому алейкум! Я Ёрдамчи. Спросите про остаток, продажи, долги или отчёт. Продажа: «продал 10 мешков М400 Рустаму в долг». Приход: «пришло 100 мешков М400 от завода». Записываю только после подтверждения.',
     welcome: 'Ассалому алейкум, чем могу помочь?',
     voiceMissing: 'Голос сейчас недоступен, ответы будут только текстом.',
     todayTitle: 'Отчёт за сегодня, {date}.',
@@ -79,7 +86,7 @@ const phrases = {
     todayDebtorLate: ', просрочено на {d} дн.',
     todayNoDebtors: 'Должников нет.',
     todayMore: 'И ещё должников: {n}.',
-    help: 'Я умею:\n— показать остаток цемента по маркам, в мешках и тоннах;\n— рассказать о продажах за день, неделю или месяц;\n— показать долги и кто когда обещал вернуть;\n— собрать отчёт с выручкой и прибылью;\n— подсказать, на что обратить внимание;\n— подготовить продажу из текста. Записываю её только после вашего подтверждения.',
+    help: 'Я умею:\n— показать остаток цемента по маркам, в мешках и тоннах;\n— рассказать о продажах за день, неделю или месяц;\n— показать долги и кто когда обещал вернуть;\n— собрать отчёт с выручкой и прибылью;\n— подсказать, на что обратить внимание;\n— подготовить продажу или приход из текста или голоса. Записываю только после вашего подтверждения.',
     offTopic: 'Я отвечаю только про склад: остатки, приход, продажи, долги и отчёты.',
     bossOnly: 'Это видит только руководитель.',
     loading: 'Данные склада ещё загружаются.',
@@ -122,16 +129,29 @@ const phrases = {
     hintOld: 'Долгов старше 30 дней: {n}.',
     hintNoCost: 'Нет цены закупки: {names}.',
     hintsNone: 'Всё в порядке: остатки выше минимума, просроченных долгов нет.',
-    saleCheck: 'Проверьте продажу и нажмите «Подтвердить». Без подтверждения ничего не записывается.',
+    saleCheck: 'Проверьте продажу и нажмите «Подтвердить» или скажите «да». Без подтверждения ничего не записывается.',
     saleNoQty: 'Не понял количество. Напишите, например: «продал 10 мешков М400 Рустаму в долг».',
     saleNoBrand: 'На складе нет ни одной марки. Сначала добавьте марку в разделе «Остатки».',
+    saleAskBrand: 'Какой товар? На складе: {names}.',
+    saleAskParty: 'Кому продали? Назовите покупателя.',
+    saleAmbiguousParty: 'Нашёл похожих: {names}. Кого выбрать?',
+    saleNewParty: 'Покупателя «{name}» в базе нет. Подтвердите — создам нового, или выберите другого в карточке.',
+    saleAskPay: 'Сразу оплатил или в долг? Выберите в карточке или скажите «оплатил» / «в долг».',
     saleSaved: 'Записал: {buyer}, {name}, {bags} мешк. на {sum} сум — {pay}.',
     saleCancelled: 'Отменено, ничего не записано.',
+    receiptCheck: 'Проверьте приход и нажмите «Подтвердить» или скажите «да». Без подтверждения ничего не записывается.',
+    receiptNoQty: 'Не понял количество. Например: «пришло 100 мешков М400 от завода».',
+    receiptAskBrand: 'Какой товар пришёл? На складе: {names}.',
+    receiptAskParty: 'От кого приход? Назовите поставщика.',
+    receiptAmbiguousParty: 'Похожие поставщики: {names}. Кого выбрать?',
+    receiptNewParty: 'Поставщика «{name}» в базе нет. Подтвердите — создам нового, или выберите другого в карточке.',
+    receiptSaved: 'Записал приход: {supplier}, {name}, {bags} мешк.{price}.',
+    receiptCancelled: 'Отменено, ничего не записано.',
     paid: 'оплачено',
     credit: 'в долг',
   },
   uz: {
-    greet: 'Ассалому алайкум! Мен Ёрдамчиман. Қолдиқ, савдо, қарзлар ёки ҳисобот ҳақида сўранг. Савдони ёзиш учун, масалан, шундай ёзинг: «Рустамга 10 қоп М400 қарзга сотдим».',
+    greet: 'Ассалому алайкум! Мен Ёрдамчиман. Қолдиқ, савдо, қарзлар ёки ҳисобот ҳақида сўранг. Савдо: «Рустамга 10 қоп М400 қарзга сотдим». Кирим: «заводдан 100 қоп М400 келди». Фақат тасдиқдан кейин ёзаман.',
     welcome: 'Ассалому алайкум, сизга қандай ёрдам бера оламан?',
     voiceMissing: 'Ўзбекча овоз ҳозир мавжуд эмас, жавоблар фақат матн кўринишида бўлади.',
     todayTitle: 'Бугунги ҳисобот, {date}.',
@@ -146,7 +166,7 @@ const phrases = {
     todayDebtorLate: ', муддати {d} кун ўтган',
     todayNoDebtors: 'Қарздорлар йўқ.',
     todayMore: 'Яна {n} та қарздор бор.',
-    help: 'Мен қуйидагиларни биламан:\n— цемент қолдиғини маркалар бўйича, қоп ва тоннада кўрсатаман;\n— кунлик, ҳафталик ёки ойлик савдони айтаман;\n— қарзларни ва ким қачон тўлашга ваъда берганини кўрсатаман;\n— тушум ва фойда билан ҳисобот тузаман;\n— нимага эътибор бериш кераклигини айтаман;\n— матндан савдо тайёрлайман. Уни фақат сиз тасдиқлаганингиздан кейин ёзаман.',
+    help: 'Мен қуйидагиларни биламан:\n— цемент қолдиғини маркалар бўйича, қоп ва тоннада кўрсатаман;\n— кунлик, ҳафталик ёки ойлик савдони айтаман;\n— қарзларни ва ким қачон тўлашга ваъда берганини кўрсатаман;\n— тушум ва фойда билан ҳисобот тузаман;\n— нимага эътибор бериш кераклигини айтаман;\n— матн ёки овоздан савдо ёки кирим тайёрлайман. Уни фақат сиз тасдиқлаганингиздан кейин ёзаман.',
     offTopic: 'Мен фақат омбор ҳақида жавоб бераман: қолдиқ, кирим, савдо, қарзлар ва ҳисоботлар.',
     bossOnly: 'Буни фақат раҳбар кўради.',
     loading: 'Омбор маълумотлари ҳали юкланмоқда.',
@@ -189,11 +209,24 @@ const phrases = {
     hintOld: '30 кундан эски қарзлар: {n} та.',
     hintNoCost: 'Харид нархи йўқ: {names}.',
     hintsNone: 'Ҳаммаси жойида: қолдиқлар етарли, муддати ўтган қарз йўқ.',
-    saleCheck: 'Савдони текширинг ва «Тасдиқлаш» тугмасини босинг. Тасдиқсиз ҳеч нарса ёзилмайди.',
+    saleCheck: 'Савдони текширинг ва «Тасдиқлаш» тугмасини босинг ёки «ҳа» денг. Тасдиқсиз ҳеч нарса ёзилмайди.',
     saleNoQty: 'Миқдорни тушунмадим. Масалан, шундай ёзинг: «Рустамга 10 қоп М400 қарзга сотдим».',
     saleNoBrand: 'Омборда ҳали марка йўқ. Аввал «Қолдиқ» бўлимида марка қўшинг.',
+    saleAskBrand: 'Қайси маҳсулот? Омборда: {names}.',
+    saleAskParty: 'Кимга сотилди? Харидорни айтинг.',
+    saleAmbiguousParty: 'Ўхшашлари топилди: {names}. Қайсиси?',
+    saleNewParty: '«{name}» харидори базада йўқ. Тасдиқланг — янгисини яратаман, ёки карточкадан бошқасини танланг.',
+    saleAskPay: 'Дарҳол тўладими ёки қарзга? Карточкадан танланг ёки «тўлади» / «қарзга» денг.',
     saleSaved: 'Ёзилди: {buyer}, {name}, {bags} қоп, {sum} сўм — {pay}.',
     saleCancelled: 'Бекор қилинди, ҳеч нарса ёзилмади.',
+    receiptCheck: 'Киримни текширинг ва «Тасдиқлаш» тугмасини босинг ёки «ҳа» денг. Тасдиқсиз ҳеч нарса ёзилмайди.',
+    receiptNoQty: 'Миқдорни тушунмадим. Масалан: «заводдан 100 қоп М400 келди».',
+    receiptAskBrand: 'Қайси маҳсулот келди? Омборда: {names}.',
+    receiptAskParty: 'Кимдан кирим? Таъминотчини айтинг.',
+    receiptAmbiguousParty: 'Ўхшаш таъминотчилар: {names}. Қайсиси?',
+    receiptNewParty: '«{name}» таъминотчиси базада йўқ. Тасдиқланг — янгисини яратаман, ёки карточкадан бошқасини танланг.',
+    receiptSaved: 'Кирим ёзилди: {supplier}, {name}, {bags} қоп{price}.',
+    receiptCancelled: 'Бекор қилинди, ҳеч нарса ёзилмади.',
     paid: 'тўланди',
     credit: 'тўланмади',
   },
@@ -247,11 +280,10 @@ function stem(word: string) {
   return clean.length > 4 ? clean.slice(0, -1) : clean;
 }
 
-/** A known buyer whose name appears in the question in any grammatical form. */
-function buyerIn(desk: Desk, text: string): Row | undefined {
+function partyIn(rows: Row[], text: string): Row | undefined {
   const words = text.split(/[^a-zа-яўқғҳ0-9]+/i).filter(Boolean);
   let best: { row: Row; size: number } | undefined;
-  for (const row of desk.buyers) {
+  for (const row of rows) {
     const parts = String(row.name || '').split(/\s+/).filter((part) => part.length >= 3 && !/^(ип|ооо|чп|мчж|хк|ytt|mchj)$/i.test(part));
     for (const part of parts) {
       const head = stem(part);
@@ -261,6 +293,74 @@ function buyerIn(desk: Desk, text: string): Row | undefined {
     }
   }
   return best?.row;
+}
+
+/** A known buyer whose name appears in the question in any grammatical form. */
+function buyerIn(desk: Desk, text: string): Row | undefined {
+  return partyIn(desk.buyers, text);
+}
+
+function supplierIn(desk: Desk, text: string): Row | undefined {
+  return partyIn(desk.suppliers, text);
+}
+
+/** Simple edit distance for fuzzy “did you mean?” suggestions. */
+function editDistance(a: string, b: string) {
+  const left = normalize(a);
+  const right = normalize(b);
+  if (left === right) return 0;
+  const rows = left.length + 1;
+  const cols = right.length + 1;
+  const grid = Array.from({ length: rows }, () => Array<number>(cols).fill(0));
+  for (let i = 0; i < rows; i += 1) grid[i][0] = i;
+  for (let j = 0; j < cols; j += 1) grid[0][j] = j;
+  for (let i = 1; i < rows; i += 1) {
+    for (let j = 1; j < cols; j += 1) {
+      const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+      grid[i][j] = Math.min(grid[i - 1][j] + 1, grid[i][j - 1] + 1, grid[i - 1][j - 1] + cost);
+    }
+  }
+  return grid[left.length][right.length];
+}
+
+function similarParties(rows: Row[], name: string, limit = 3): Row[] {
+  const needle = normalize(name);
+  if (needle.length < 2) return [];
+  return rows
+    .map((row) => {
+      const full = normalize(String(row.name || ''));
+      const parts = full.split(/\s+/);
+      let dist = editDistance(needle, full);
+      for (const part of parts) dist = Math.min(dist, editDistance(needle, part));
+      if (full.includes(needle) || needle.includes(full.split(/\s+/)[0] || '')) dist = Math.min(dist, 1);
+      return { row, dist };
+    })
+    .filter((item) => item.dist <= Math.max(2, Math.floor(needle.length / 3)))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, limit)
+    .map((item) => item.row);
+}
+
+function similarBrands(all: Brand[], text: string, noise: Set<string>): Brand[] {
+  const scored: { brand: Brand; dist: number }[] = [];
+  for (const brand of all) {
+    const name = normalize(brand.name);
+    let dist = 99;
+    for (const word of text.split(/[^a-zа-яўқғҳ0-9]+/i).filter(Boolean)) {
+      if (noise.has(word) || wordValue(word) !== undefined || multipliers[word]) continue;
+      if (word.length < 3 && !/\d/.test(word)) continue;
+      dist = Math.min(dist, editDistance(word, name), ...name.split(/[\s\-–/]+/).map((part) => editDistance(word, part)));
+      if (name.includes(word) && word.length >= 4) dist = Math.min(dist, 1);
+    }
+    if (dist <= 2) scored.push({ brand, dist });
+  }
+  scored.sort((a, b) => a.dist - b.dist);
+  const seen = new Set<number>();
+  return scored.filter((item) => {
+    if (seen.has(item.brand.id)) return false;
+    seen.add(item.brand.id);
+    return true;
+  }).map((item) => item.brand);
 }
 
 type Period = { from: string; to: string; key: 'periodToday' | 'periodYesterday' | 'periodWeek' | 'periodMonth' };
@@ -354,41 +454,71 @@ function firstNumber(text: string): number | undefined {
   return fromWords || undefined;
 }
 
-// ---------- sale from text ----------
+// ---------- sale / receipt from text ----------
 
 const saleVerb = /(^|\s)(продал|продала|продали|продаю|отпустил|отпустила|отгрузил|отгрузила|сотдим|сотдик|сотдилар|сотди|бердим|бердик)(\s|$|[,.!])/;
-const creditWords = /в долг|долг|в кредит|рассрочк|потом отдаст|насия|қарзга|карзга|қарзга/;
-const paidWords = /оплатил|оплачено|оплатила|наличн|сразу|тўлади|тулади|тўланди|туланди|нақд|накд|пулини берди|пулга/;
+/** Write-intent for incoming stock; questions without a quantity stay on the receipts Q&A path. */
+const receiptVerb = /(^|\s)(пришло|пришли|привезли|привезла|привез|поступило|поступил|закупили|закупил|приняли|принял|кирим\s*қил|кирим\s*кил|олиб\s*келдик|олиб\s*келди|олиб\s*келдим)(\s|$|[,.!])|(^|\s)(келди|келган)(\s|$|[,.!])/;
+export const creditWords = /в долг|долг|в кредит|рассрочк|потом отдаст|насия|қарзга|карзга|қарз/;
+export const paidWords = /оплатил|оплачено|оплатила|наличн|сразу|тўлади|тулади|тўланди|туланди|нақд|накд|пулини берди|пулга/;
+export const yesWords = /^(да|даа|йес|yes|ha|ҳа|ха|тасдиқ|тасдик|тасдиқла|подтверд\w*|запиш\w*|ok|ок)[\s!.]*$/i;
+export const noWords = /^(нет|не|йўқ|йок|yo'?q|bekor|отмен\w*|бекор)[\s!.]*$/i;
+const askWords = /\?|(^|\s)(что|кто|кому|сколько|когда|какие|какой|куда|откуда|нима|ким|кимга|қанча|канча|нечта|қачон|качон|қаердан|каердан)(\s|$)/;
+
 const saleNoise = new Set([
-  'продал', 'продала', 'продали', 'продаю', 'отпустил', 'отпустила', 'отгрузил', 'отгрузила', 'в', 'на', 'по', 'за', 'и', 'для',
+  'продал', 'продала', 'продали', 'продаю', 'отпустил', 'отпустила', 'отгрузил', 'отгрузила', 'в', 'на', 'по', 'за', 'и', 'для', 'от',
   'долг', 'долгу', 'кредит', 'мешок', 'мешка', 'мешков', 'мешки', 'тонн', 'тонна', 'тонны', 'тонну', 'т', 'сум', 'сума', 'сумм',
   'цемент', 'цемента', 'марки', 'марка', 'клиенту', 'покупателю', 'наличными', 'оплатил', 'оплачено', 'сразу', 'сегодня', 'штук',
   'сотдим', 'сотдик', 'сотдилар', 'сотди', 'бердим', 'бердик', 'қоп', 'коп', 'қопни', 'тонна', 'сўм', 'сум', 'қарзга', 'карзга',
   'насияга', 'насия', 'нархи', 'нархда', 'дан', 'семент', 'сементни', 'цементни', 'бугун', 'нақд', 'накд', 'пулга', 'тўлади', 'та',
 ]);
 
-function guessBuyer(text: string, lang: Lang, skip: Set<string>) {
+const receiptNoise = new Set([
+  ...saleNoise,
+  'пришло', 'пришли', 'привезли', 'привезла', 'привез', 'поступило', 'поступил', 'закупили', 'закупил', 'приняли', 'принял',
+  'кирим', 'келди', 'келган', 'олиб', 'келдик', 'келдим', 'поставщик', 'поставщика', 'етказиб', 'берувчи',
+  'от', 'из', 'с',
+]);
+
+function cleanPartyWord(word: string, lang: Lang) {
+  let name = word;
+  if (/(дан|данги|данми)$/.test(name) && name.length > 5) name = name.replace(/(дан|данги|данми)$/, '');
+  if (/(га|ка|қа)$/.test(name) && name.length > 4) name = name.slice(0, -2);
+  else if (lang === 'ru' && /[ую]$/.test(name) && name.length > 4) name = name.slice(0, -1);
+  else if (lang === 'ru' && /(а|я)$/.test(name) && /завод|фабрик|компан|баз/.test(name) && name.length > 4) {
+    /* keep genitive-like supplier stems ending with а */
+  } else if (lang === 'ru' && /е$/.test(name) && name.length > 4) name = `${name.slice(0, -1)}а`;
+  return name;
+}
+
+function guessPartyName(text: string, lang: Lang, skip: Set<string>, noise: Set<string>) {
+  const after = text.match(/(?:^|\s)(?:от|из|от\s+поставщика|дан)\s+([а-яўқғҳa-z0-9-]+)/i);
+  if (after) {
+    const raw = normalize(after[1]);
+    if (!noise.has(raw) && !skip.has(raw) && raw.length >= 3) {
+      const name = cleanPartyWord(raw, lang);
+      return name ? name[0].toUpperCase() + name.slice(1) : '';
+    }
+  }
   const words = text.split(/[^а-яўқғҳa-z0-9-]+/i).filter(Boolean);
   for (const word of words) {
-    if (saleNoise.has(word) || skip.has(word) || /\d/.test(word) || wordValue(word) !== undefined || multipliers[word] || word.length < 3) continue;
-    let name = word;
-    if (/(га|ка|қа)$/.test(name) && name.length > 4) name = name.slice(0, -2);
-    else if (lang === 'ru' && /[ую]$/.test(name) && name.length > 4) name = name.slice(0, -1);
-    else if (lang === 'ru' && /е$/.test(name) && name.length > 4) name = `${name.slice(0, -1)}а`;
+    if (noise.has(word) || skip.has(word) || /\d/.test(word) || wordValue(word) !== undefined || multipliers[word] || word.length < 3) continue;
+    const name = cleanPartyWord(word, lang);
+    if (name.length < 3) continue;
     return name[0].toUpperCase() + name.slice(1);
   }
   return '';
 }
 
-export function parseSale(desk: Desk, question: string, lang: Lang): SaleIntent | 'noQty' | 'noBrand' | null {
-  const text = normalize(question);
-  if (!saleVerb.test(text)) return null;
-  if (/\?|(^|\s)(что|кто|кому|сколько|когда|какие|какой|нима|ким|кимга|қанча|канча|нечта|қачон|качон)(\s|$)/.test(text)) return null;
-  const all = brands(desk);
-  if (!all.length) return 'noBrand';
-  const named = brandsIn(desk, text);
-  const brand = named[0] ?? all.slice().sort((a, b) => b.ton - a.ton)[0];
+function paymentOf(text: string): boolean | null {
+  const credit = creditWords.test(text);
+  const paid = paidWords.test(text);
+  if (credit && !paid) return true;
+  if (paid) return false;
+  return null;
+}
 
+function pullPrice(text: string): { priceBag: number; rest: string } {
   let rest = text;
   let priceBag = 0;
   const price = rest.match(/(?:по|нархи|нархда|нарҳи|баҳоси|за мешок)\s*(\d[\d\s]*\d|\d)/);
@@ -396,31 +526,175 @@ export function parseSale(desk: Desk, question: string, lang: Lang): SaleIntent 
     priceBag = Number(price[1].replace(/\s/g, ''));
     rest = rest.replace(price[0], ' ');
   }
+  return { priceBag, rest };
+}
+
+function pullQty(rest: string, perTon: number): number {
+  const tonMatch = rest.match(/(\d+(?:[.,]\d+)?)\s*(?:тонн[а-я]*|т)(?=[\s,.!?]|$)/);
+  if (tonMatch) return Math.round(Number(tonMatch[1].replace(',', '.')) * perTon);
+  return Math.round(firstNumber(rest) ?? 0);
+}
+
+function resolveBrand(desk: Desk, text: string, noise: Set<string>): Brand | 'empty' | 'ask' | Brand[] {
+  const all = brands(desk);
+  if (!all.length) return 'empty';
+  const named = brandsIn(desk, text);
+  if (named.length === 1) return named[0];
+  if (named.length > 1) return named;
+  const fuzzy = similarBrands(all, text, noise);
+  if (fuzzy.length === 1) return fuzzy[0];
+  if (fuzzy.length > 1) return fuzzy.slice(0, 5);
+  if (all.length === 1) return all[0];
+  return 'ask';
+}
+
+function brandNames(list: Brand[]) {
+  return list.map((brand) => brand.name).join(', ');
+}
+
+function lastBuyBag(desk: Desk, productId: number, perTon: number) {
+  const rows = desk.receipts.filter((row) => Number(row.product_id) === productId && row.status !== 'cancelled' && Number(row.unit_price_ton) > 0);
+  if (!rows.length) return 0;
+  const last = rows.slice().sort((a, b) => String(b.doc_date).localeCompare(String(a.doc_date)))[0];
+  return Math.round(Number(last.unit_price_ton) / perTon);
+}
+
+export type ParseFail = 'noQty' | 'noBrand' | 'askBrand' | 'askParty' | 'ambiguousParty';
+export type ParseOk = { draft: LedgerDraft; note?: 'newParty' | 'askPay' | 'both' };
+export type ParseOut = ParseOk | ParseFail | null;
+
+function finishDraft(
+  kind: 'sale' | 'receipt',
+  brand: Brand,
+  bags: number,
+  party: string,
+  partyKnown: boolean,
+  priceBag: number,
+  credit: boolean | null,
+): ParseOk {
+  const draft: LedgerDraft = { kind, productId: brand.id, bags, party, partyKnown, priceBag, credit };
+  let note: ParseOk['note'];
+  if (!partyKnown && credit === null && kind === 'sale') note = 'both';
+  else if (!partyKnown) note = 'newParty';
+  else if (kind === 'sale' && credit === null) note = 'askPay';
+  return { draft, note };
+}
+
+export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
+  const text = normalize(question);
+  if (!saleVerb.test(text) || askWords.test(text)) return null;
+  const brandOr = resolveBrand(desk, text, saleNoise);
+  if (brandOr === 'empty') return 'noBrand';
+  if (brandOr === 'ask' || Array.isArray(brandOr)) return 'askBrand';
+  const brand = brandOr;
+
+  let { priceBag, rest } = pullPrice(text);
   const brandTokens = new Set<string>();
-  for (const item of named) {
-    for (const token of normalize(item.name).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
-      brandTokens.add(token);
-      rest = rest.replace(token, ' ');
+  for (const token of normalize(brand.name).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
+    brandTokens.add(token);
+    rest = rest.replace(token, ' ');
+  }
+  const bags = pullQty(rest, brand.perTon);
+  if (!(bags > 0)) return 'noQty';
+
+  const known = buyerIn(desk, text);
+  let party = known ? String(known.name) : '';
+  let partyKnown = Boolean(known);
+  if (!known) {
+    const guessed = guessPartyName(rest, lang, brandTokens, saleNoise);
+    if (!guessed) return 'askParty';
+    const similar = similarParties(desk.buyers, guessed);
+    if (similar.length > 1) return 'ambiguousParty';
+    if (similar.length === 1) {
+      party = String(similar[0].name);
+      partyKnown = true;
+    } else {
+      party = guessed;
+      partyKnown = false;
     }
   }
-
-  const tonMatch = rest.match(/(\d+(?:[.,]\d+)?)\s*(?:тонн[а-я]*|т)(?=[\s,.!?]|$)/);
-  let count = 0;
-  if (tonMatch) {
-    count = Math.round(Number(tonMatch[1].replace(',', '.')) * brand.perTon);
-  } else {
-    count = Math.round(firstNumber(rest) ?? 0);
-  }
-  if (!(count > 0)) return 'noQty';
-
-  const buyerRow = buyerIn(desk, text);
-  const buyer = buyerRow ? String(buyerRow.name) : guessBuyer(rest, lang, brandTokens);
   if (!priceBag) {
     const last = lastPriceTon(desk.sales, brand.id);
     priceBag = last > 0 ? Math.round(last / brand.perTon) : 0;
   }
-  const credit = creditWords.test(text) && !paidWords.test(text);
-  return { productId: brand.id, bags: count, buyer, priceBag, credit };
+  return finishDraft('sale', brand, bags, party, partyKnown, priceBag, paymentOf(text));
+}
+
+export function parseReceipt(desk: Desk, question: string, lang: Lang): ParseOut {
+  const text = normalize(question);
+  if (!receiptVerb.test(text) || askWords.test(text)) return null;
+  // Pure history questions like «последний кирим» stay on the Q&A path.
+  if (/последн|охирги|недавн|сўнгги|список|рўйхат/.test(text) && !(firstNumber(text) || /(\d+(?:[.,]\d+)?)\s*(?:тонн|т|мешк|қоп|коп)/.test(text))) {
+    return null;
+  }
+  const brandOr = resolveBrand(desk, text, receiptNoise);
+  if (brandOr === 'empty') return 'noBrand';
+  if (brandOr === 'ask' || Array.isArray(brandOr)) return 'askBrand';
+  const brand = brandOr;
+
+  let { priceBag, rest } = pullPrice(text);
+  const brandTokens = new Set<string>();
+  for (const token of normalize(brand.name).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
+    brandTokens.add(token);
+    rest = rest.replace(token, ' ');
+  }
+  const bags = pullQty(rest, brand.perTon);
+  if (!(bags > 0)) return 'noQty';
+
+  const known = supplierIn(desk, text);
+  let party = known ? String(known.name) : '';
+  let partyKnown = Boolean(known);
+  if (!known) {
+    const guessed = guessPartyName(rest, lang, brandTokens, receiptNoise);
+    if (!guessed) return 'askParty';
+    const similar = similarParties(desk.suppliers, guessed);
+    if (similar.length > 1) return 'ambiguousParty';
+    if (similar.length === 1) {
+      party = String(similar[0].name);
+      partyKnown = true;
+    } else {
+      party = guessed;
+      partyKnown = false;
+    }
+  }
+  if (!priceBag) priceBag = lastBuyBag(desk, brand.id, brand.perTon);
+  return finishDraft('receipt', brand, bags, party, partyKnown, priceBag, null);
+}
+
+function draftReply(lang: Lang, kind: 'sale' | 'receipt', parsed: ParseOk): Reply {
+  const lines: string[] = [];
+  if (kind === 'sale') {
+    if (parsed.note === 'askPay' || parsed.note === 'both') lines.push(say(lang, 'saleAskPay'));
+    if (parsed.note === 'newParty' || parsed.note === 'both') lines.push(say(lang, 'saleNewParty', { name: parsed.draft.party }));
+    lines.push(say(lang, 'saleCheck'));
+  } else {
+    if (parsed.note === 'newParty') lines.push(say(lang, 'receiptNewParty', { name: parsed.draft.party }));
+    lines.push(say(lang, 'receiptCheck'));
+  }
+  return { text: lines.filter(Boolean).join('\n'), lang, draft: parsed.draft };
+}
+
+function failReply(lang: Lang, kind: 'sale' | 'receipt', fail: ParseFail, desk: Desk, question: string): Reply {
+  const names = brandNames(brands(desk));
+  if (fail === 'noQty') return { text: say(lang, kind === 'sale' ? 'saleNoQty' : 'receiptNoQty'), lang };
+  if (fail === 'noBrand') return { text: say(lang, 'saleNoBrand'), lang };
+  if (fail === 'askBrand') {
+    const fuzzy = similarBrands(brands(desk), normalize(question), kind === 'sale' ? saleNoise : receiptNoise);
+    const list = fuzzy.length ? brandNames(fuzzy) : names;
+    return { text: say(lang, kind === 'sale' ? 'saleAskBrand' : 'receiptAskBrand', { names: list }), lang };
+  }
+  if (fail === 'ambiguousParty') {
+    const text = normalize(question);
+    const guessed = guessPartyName(text, lang, new Set(), kind === 'sale' ? saleNoise : receiptNoise);
+    const rows = similarParties(kind === 'sale' ? desk.buyers : desk.suppliers, guessed);
+    return {
+      text: say(lang, kind === 'sale' ? 'saleAmbiguousParty' : 'receiptAmbiguousParty', {
+        names: rows.map((row) => row.name).join(', '),
+      }),
+      lang,
+    };
+  }
+  return { text: say(lang, kind === 'sale' ? 'saleAskParty' : 'receiptAskParty'), lang };
 }
 
 // ---------- answers ----------
@@ -641,14 +915,15 @@ const intents = {
   stock: /остат|склад|цемент|семент|марк|мешк|сколько|тонн|осталось|есть ли|қолдиқ|колдик|омбор|қоп|коп|нечта|қанча|канча|борми|қолди|колди/,
 };
 
-export type Intent = 'greet' | 'help' | 'sale' | 'hints' | 'debts' | 'receipts' | 'report' | 'loaders' | 'sales' | 'stock' | 'offTopic';
+export type Intent = 'greet' | 'help' | 'sale' | 'receiptWrite' | 'hints' | 'debts' | 'receipts' | 'report' | 'loaders' | 'sales' | 'stock' | 'offTopic';
 
-/** What the question is about. A typed sale wins over every question topic. */
+/** What the question is about. A typed sale or receipt write wins over every question topic. */
 export function intentOf(desk: Desk | null, question: string): Intent {
   const text = normalize(question);
   if (intents.greet.test(text)) return 'greet';
   if (intents.help.test(text)) return 'help';
   if (desk && parseSale(desk, question, 'ru') !== null) return 'sale';
+  if (desk && parseReceipt(desk, question, 'ru') !== null) return 'receiptWrite';
   for (const name of ['hints', 'debts', 'receipts', 'report', 'loaders', 'sales', 'stock'] as const) {
     if (intents[name].test(text)) return name;
   }
@@ -659,7 +934,7 @@ export function intentOf(desk: Desk | null, question: string): Intent {
 export async function ask(ctx: AskContext, question: string): Promise<Reply> {
   const lang = language(question, ctx.uiLang);
   const text = normalize(question);
-  const reply = (body: string, draft?: SaleIntent): Reply => ({ text: body, lang, draft });
+  const reply = (body: string, draft?: LedgerDraft): Reply => ({ text: body, lang, draft });
   const intent = intentOf(ctx.desk, question);
   if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'welcome')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'welcome'));
   if (intent === 'help') return reply(say(lang, 'help'));
@@ -670,9 +945,17 @@ export async function ask(ctx: AskContext, question: string): Promise<Reply> {
 
   if (intent === 'sale') {
     const sale = parseSale(desk, question, lang);
-    if (sale === 'noQty') return reply(say(lang, 'saleNoQty'));
-    if (sale === 'noBrand') return reply(say(lang, 'saleNoBrand'));
-    if (sale) return reply(say(lang, 'saleCheck'), sale);
+    if (sale === null) return reply(say(lang, 'offTopic'));
+    if (typeof sale === 'string') return failReply(lang, 'sale', sale, desk, question);
+    return draftReply(lang, 'sale', sale);
+  }
+
+  if (intent === 'receiptWrite') {
+    if (!ctx.boss) return reply(say(lang, 'bossOnly'));
+    const receipt = parseReceipt(desk, question, lang);
+    if (receipt === null) return reply(await receiptsAnswer(ctx, lang));
+    if (typeof receipt === 'string') return failReply(lang, 'receipt', receipt, desk, question);
+    return draftReply(lang, 'receipt', receipt);
   }
 
   const bossOnly = (run: () => Promise<string> | string) => (ctx.boss ? run() : say(lang, 'bossOnly'));
