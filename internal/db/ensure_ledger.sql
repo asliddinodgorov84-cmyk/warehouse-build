@@ -193,3 +193,29 @@ CREATE OR REPLACE TRIGGER trg_audit_inventory AFTER INSERT OR UPDATE OR DELETE O
     FOR EACH ROW EXECUTE FUNCTION audit_trigger_fn();
 
 SELECT refresh_stock_alert(id) FROM products;
+
+-- Boss settings and once-a-day owner report push.
+CREATE TABLE IF NOT EXISTS app_settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO app_settings (key, value) VALUES ('daily_report_time', '20:00')
+ON CONFLICT (key) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS daily_report_sends (
+    day     DATE PRIMARY KEY,
+    sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    body    TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS owner_notices (
+    id          BIGSERIAL PRIMARY KEY,
+    notice_type TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    payload     JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    seen_at     TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_owner_notices_created ON owner_notices (created_at DESC);

@@ -4,22 +4,48 @@ import { usePrefs } from '../prefs';
 import { bags, dateTime } from '../pages/format';
 import { Empty, Sheet, errorText } from './ui';
 
-export function Bell({ desk, token, onChanged, toast }: { desk: Desk | null; token: string; onChanged: () => void; toast: (text: string) => void }) {
+type NoticeKind = 'stock' | 'owner';
+
+export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
+  desk: Desk | null;
+  token: string;
+  onChanged: () => void;
+  toast: (text: string) => void;
+  onOpenReport?: (day: string) => void;
+}) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const alerts = desk?.alerts ?? [];
-  const fresh = alerts.filter((row) => !row.seen_at).length;
+  const notices = desk?.notices ?? [];
+  const fresh = alerts.filter((row) => !row.seen_at).length + notices.filter((row) => !row.seen_at).length;
 
-  async function markSeen(id: number) {
-    setBusy(id);
+  async function markSeen(kind: NoticeKind, id: number) {
+    setBusy(`${kind}-${id}`);
     try {
-      await send(token, 'POST', `/alerts/${id}/seen`);
+      await send(token, 'POST', kind === 'stock' ? `/alerts/${id}/seen` : `/notices/${id}/seen`);
       onChanged();
     } catch (err) {
       toast(errorText(err, t('error')));
     } finally {
       setBusy(null);
+    }
+  }
+
+  function payloadOf(row: Record<string, unknown>) {
+    const raw = row.payload;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, string>;
+    if (typeof raw === 'string') {
+      try { return JSON.parse(raw) as Record<string, string>; } catch { return {}; }
+    }
+    return {};
+  }
+
+  function openDaily(row: Record<string, unknown>) {
+    const day = String(payloadOf(row).date || '').slice(0, 10);
+    if (day && onOpenReport) {
+      setOpen(false);
+      onOpenReport(day);
     }
   }
 
@@ -34,13 +60,40 @@ export function Bell({ desk, token, onChanged, toast }: { desk: Desk | null; tok
       </button>
       {open && (
         <Sheet title={t('alertsTitle')} onClose={() => setOpen(false)} menu>
-          {alerts.length === 0 && <Empty text={t('noAlerts')} />}
+          {alerts.length === 0 && notices.length === 0 && <Empty text={t('noAlerts')} />}
           <ul className="list">
+            {notices.map((row) => {
+              const id = Number(row.id);
+              const daily = row.notice_type === 'daily_report';
+              return (
+                <li key={`n-${id}`}>
+                  <div>
+                    <b>{row.title || t('dailyReportTitle')}</b>
+                    <small className="muted" style={{ whiteSpace: 'pre-wrap' }}>
+                      {String(row.body || '')}
+                      {' · '}{dateTime(row.created_at)}
+                    </small>
+                  </div>
+                  <div className="end" style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+                    {daily && onOpenReport && (
+                      <button type="button" className="btn sm" onClick={() => openDaily(row)}>{t('openDayReport')}</button>
+                    )}
+                    {row.seen_at
+                      ? <span className="pill">{t('markSeen')}</span>
+                      : (
+                        <button type="button" className="btn soft sm" disabled={busy === `owner-${id}`} onClick={() => void markSeen('owner', id)}>
+                          {t('markSeen')}
+                        </button>
+                      )}
+                  </div>
+                </li>
+              );
+            })}
             {alerts.map((row) => {
               const factor = Number(row.conversion_factor || 20);
               const id = Number(row.id);
               return (
-                <li key={id}>
+                <li key={`a-${id}`}>
                   <div>
                     <b>{t('lowStockTitle')}</b>
                     <small className="muted">
@@ -55,7 +108,7 @@ export function Bell({ desk, token, onChanged, toast }: { desk: Desk | null; tok
                   <div className="end">
                     {row.seen_at
                       ? <span className="pill">{t('markSeen')}</span>
-                      : <button type="button" className="btn soft sm" disabled={busy === id} onClick={() => markSeen(id)}>{t('markSeen')}</button>}
+                      : <button type="button" className="btn soft sm" disabled={busy === `stock-${id}`} onClick={() => void markSeen('stock', id)}>{t('markSeen')}</button>}
                   </div>
                 </li>
               );

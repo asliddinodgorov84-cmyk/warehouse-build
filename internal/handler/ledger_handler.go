@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -31,6 +32,10 @@ func (h *Handler) ledgerRoutes(r chi.Router) {
 	})
 	r.Get("/alerts", h.listAlerts)
 	r.Post("/alerts/{id}/seen", h.seeAlert)
+	r.Get("/notices", h.listNotices)
+	r.Post("/notices/{id}/seen", h.seeNotice)
+	r.Get("/settings", h.getSettings)
+	r.Put("/settings", h.putSettings)
 	r.Get("/tts", h.speech)
 }
 
@@ -276,4 +281,69 @@ func (h *Handler) seeAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.respondSuccess(w, http.StatusOK, "seen", nil)
+}
+
+func (h *Handler) listNotices(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.ledger.ListOwnerNotices(r.Context(), queryLimit(r, 30))
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.respondSuccess(w, http.StatusOK, "ok", rows)
+}
+
+func (h *Handler) seeNotice(w http.ResponseWriter, r *http.Request) {
+	id, err := h.parseID(r, "id")
+	if err != nil {
+		h.respondError(w, http.StatusBadRequest, "invalid id", "BAD_REQUEST", nil)
+		return
+	}
+	if err := h.ledger.SeeOwnerNotice(r.Context(), id); err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.respondSuccess(w, http.StatusOK, "seen", nil)
+}
+
+func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
+	timeValue, err := h.ledger.GetSetting(r.Context(), "daily_report_time", "20:00")
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.respondSuccess(w, http.StatusOK, "ok", map[string]string{
+		"daily_report_time": timeValue,
+		"daily_report_tz":   "Asia/Dushanbe",
+	})
+}
+
+func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DailyReportTime string `json:"daily_report_time"`
+	}
+	if err := h.bindJSON(r, &req); err != nil {
+		h.respondError(w, http.StatusBadRequest, "bad json", "BAD_REQUEST", nil)
+		return
+	}
+	value := strings.TrimSpace(req.DailyReportTime)
+	parts := strings.Split(value, ":")
+	if len(parts) != 2 {
+		h.respondError(w, http.StatusBadRequest, "время в формате ЧЧ:ММ", "BAD_REQUEST", nil)
+		return
+	}
+	hour, errH := strconv.Atoi(parts[0])
+	minute, errM := strconv.Atoi(parts[1])
+	if errH != nil || errM != nil || hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+		h.respondError(w, http.StatusBadRequest, "время в формате ЧЧ:ММ", "BAD_REQUEST", nil)
+		return
+	}
+	value = fmt.Sprintf("%02d:%02d", hour, minute)
+	if err := h.ledger.SetSetting(r.Context(), "daily_report_time", value); err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.respondSuccess(w, http.StatusOK, "ok", map[string]string{
+		"daily_report_time": value,
+		"daily_report_tz":   "Asia/Dushanbe",
+	})
 }

@@ -43,6 +43,10 @@ type PushConfig struct {
 type WorkerConfig struct {
 	DebtCheckInterval time.Duration
 	BatchSize         int
+	// DailyReportTime is HH:MM in DailyReportTZ (Asia/Dushanbe by default).
+	// The live value can also be changed in app settings.
+	DailyReportTime string
+	DailyReportTZ   string
 }
 
 func Load() *Config {
@@ -88,6 +92,8 @@ func Load() *Config {
 		Worker: WorkerConfig{
 			DebtCheckInterval: getEnvDuration("DEBT_CHECK_INTERVAL", 1*time.Minute),
 			BatchSize:         getEnvInt("WORKER_BATCH_SIZE", 100),
+			DailyReportTime:   getEnv("DAILY_REPORT_TIME", "20:00"),
+			DailyReportTZ:     getEnv("DAILY_REPORT_TZ", "Asia/Dushanbe"),
 		},
 		LoginPassword: loginPassword,
 	}

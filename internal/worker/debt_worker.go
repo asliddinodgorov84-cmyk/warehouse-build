@@ -3,6 +3,8 @@ package worker
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -131,6 +133,7 @@ func (w *DebtWorker) notifyLowStock(ctx context.Context) {
 
 func (w *DebtWorker) checkAndNotify(ctx context.Context) {
 	w.notifyLowStock(ctx)
+	w.maybeSendDailyReport(ctx)
 	due, err := w.debtRepo.ClaimDue(ctx, w.cfg.BatchSize)
 	if err != nil {
 		w.logger.Error("Failed to claim debts whose return time has arrived", zap.Error(err))
@@ -153,6 +156,225 @@ func (w *DebtWorker) checkAndNotify(ctx context.Context) {
 	)
 	for _, debt := range due {
 		w.notifyDebt(ctx, debt, phones)
+	}
+}
+
+func parseHHMM(value string) (hour, minute int, ok bool) {
+	parts := strings.Split(strings.TrimSpace(value), ":")
+	if len(parts) != 2 {
+		return 0, 0, false
+	}
+	h, errH := strconv.Atoi(parts[0])
+	m, errM := strconv.Atoi(parts[1])
+	if errH != nil || errM != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, false
+	}
+	return h, m, true
+}
+
+func moneyText(value float64) string {
+	n := int64(value + 0.5)
+	if n < 0 {
+		n = -n
+	}
+	s := strconv.FormatInt(n, 10)
+	var parts []string
+	for len(s) > 3 {
+		parts = append([]string{s[len(s)-3:]}, parts...)
+		s = s[:len(s)-3]
+	}
+	parts = append([]string{s}, parts...)
+	out := strings.Join(parts, " ")
+	if value < 0 {
+		return "-" + out
+	}
+	return out
+}
+
+func (w *DebtWorker) maybeSendDailyReport(ctx context.Context) {
+	if w.ledger == nil {
+		return
+	}
+	tzName := w.cfg.DailyReportTZ
+	if strings.TrimSpace(tzName) == "" {
+		tzName = "Asia/Dushanbe"
+	}
+	loc, err := time.LoadLocation(tzName)
+	if err != nil {
+		w.logger.Error("Daily report timezone", zap.String("tz", tzName), zap.Error(err))
+		loc = time.FixedZone("UTC+5", 5*3600)
+	}
+	now := time.Now().In(loc)
+	fallback := w.cfg.DailyReportTime
+	if fallback == "" {
+		fallback = "20:00"
+	}
+	when, err := w.ledger.GetSetting(ctx, "daily_report_time", fallback)
+	if err != nil {
+		w.logger.Error("Daily report time setting", zap.Error(err))
+		when = fallback
+	}
+	hour, minute, ok := parseHHMM(when)
+	if !ok {
+		hour, minute, _ = parseHHMM("20:00")
+	}
+	if now.Hour() < hour || (now.Hour() == hour && now.Minute() < minute) {
+		return
+	}
+
+	day := now.Format("2006-01-02")
+	title := "Отчёт за день"
+	body, err := w.buildDailyReport(ctx, day, loc)
+	if err != nil {
+		w.logger.Error("Failed to build daily report", zap.Error(err))
+		return
+	}
+	claimed, err := w.ledger.ClaimDailyReport(ctx, day, body)
+	if err != nil {
+		w.logger.Error("Failed to claim daily report", zap.Error(err))
+		return
+	}
+	if !claimed {
+		return
+	}
+
+	data := map[string]string{
+		"type": "daily_report",
+		"date": day,
+		"path": "#/reports?day=" + day,
+	}
+	phones, err := w.deviceRepo.ListPhonesByRole(ctx, "manager")
+	if err != nil {
+		w.logger.Error("Failed to load owner phones for daily report", zap.Error(err))
+	}
+	if err := w.pushService.NotifyOwner(ctx, phones, title, body, data); err != nil {
+		w.logger.Error("Failed to push daily report", zap.Error(err))
+		_ = w.ledger.ClearDailyReport(ctx, day)
+		return
+	}
+	if _, err := w.ledger.SaveOwnerNotice(ctx, "daily_report", title, body, data); err != nil {
+		w.logger.Error("Failed to store daily report notice", zap.Error(err))
+	}
+	w.logger.Info("Daily report sent", zap.String("day", day), zap.String("time", when), zap.String("tz", tzName))
+}
+
+func (w *DebtWorker) buildDailyReport(ctx context.Context, day string, loc *time.Location) (string, error) {
+	summary, err := w.ledger.Summary(ctx, day, day)
+	if err != nil {
+		return "", err
+	}
+	brands, _ := summary["brands"].([]repository.Row)
+	var salesCount int
+	var bags, revenue, paid, credit float64
+	for _, row := range brands {
+		count, _ := asFloat(row["sales_count"])
+		salesCount += int(count)
+		qty, _ := asFloat(row["qty_ton"])
+		factor, _ := asFloat(row["conversion_factor"])
+		if factor <= 0 {
+			factor = 20
+		}
+		bags += qty * factor
+		rev, _ := asFloat(row["revenue"])
+		revenue += rev
+		p, _ := asFloat(row["paid"])
+		paid += p
+		c, _ := asFloat(row["credit"])
+		credit += c
+	}
+
+	dateLabel := day
+	if parsed, err := time.ParseInLocation("2006-01-02", day, loc); err == nil {
+		dateLabel = parsed.Format("02.01.2006")
+	}
+
+	var lines []string
+	lines = append(lines, "Отчёт за "+dateLabel+".")
+	if salesCount == 0 {
+		lines = append(lines, "Сегодня продаж не было.")
+	} else {
+		lines = append(lines, fmt.Sprintf("Продано %.0f мешк. на %s сум (%d продаж).", bags, moneyText(revenue), salesCount))
+		lines = append(lines, fmt.Sprintf("В кассе %s сум.", moneyText(paid)))
+		if credit > 0 {
+			lines = append(lines, fmt.Sprintf("В долг сегодня %s сум.", moneyText(credit)))
+		}
+	}
+
+	debts, err := w.ledger.Debts(ctx)
+	if err != nil {
+		return "", err
+	}
+	type debtor struct {
+		name string
+		sum  float64
+	}
+	byBuyer := map[int64]*debtor{}
+	order := []int64{}
+	for _, row := range debts {
+		id, _ := asInt64(row["buyer_id"])
+		remain, _ := asFloat(row["remain_money"])
+		if remain <= 0 {
+			continue
+		}
+		name, _ := row["buyer_name"].(string)
+		if item, ok := byBuyer[id]; ok {
+			item.sum += remain
+			continue
+		}
+		byBuyer[id] = &debtor{name: name, sum: remain}
+		order = append(order, id)
+	}
+	if len(order) == 0 {
+		lines = append(lines, "Открытых должников нет.")
+	} else {
+		lines = append(lines, "Кто остался должен:")
+		limit := 6
+		if len(order) < limit {
+			limit = len(order)
+		}
+		for i := 0; i < limit; i++ {
+			item := byBuyer[order[i]]
+			lines = append(lines, fmt.Sprintf("— %s: %s сум", item.name, moneyText(item.sum)))
+		}
+		if len(order) > limit {
+			lines = append(lines, fmt.Sprintf("… и ещё %d.", len(order)-limit))
+		}
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func asFloat(value any) (float64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return v, true
+	case float32:
+		return float64(v), true
+	case int:
+		return float64(v), true
+	case int32:
+		return float64(v), true
+	case int64:
+		return float64(v), true
+	case string:
+		n, err := strconv.ParseFloat(v, 64)
+		return n, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func asInt64(value any) (int64, bool) {
+	switch v := value.(type) {
+	case int64:
+		return v, true
+	case int32:
+		return int64(v), true
+	case int:
+		return int64(v), true
+	case float64:
+		return int64(v), true
+	default:
+		return 0, false
 	}
 }
 

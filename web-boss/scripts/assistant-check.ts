@@ -18,7 +18,7 @@ const desk = {
   suppliers: [{ id: 3, name: 'Завод Навои' }],
   sales: [{ product_id: 1, unit_price_ton: 1100000, status: 'posted' }],
   receipts: [], overdue: [], soon: [], openDebts: [], loaders: [], productivity: [],
-  bossSales: [], admins: [], saleNotices: [], debtNotices: [], alerts: [], costs: [],
+  bossSales: [], admins: [], saleNotices: [], debtNotices: [], alerts: [], notices: [], costs: [],
 } as unknown as Desk;
 
 function draftMatch(got: unknown, expected: Record<string, unknown>) {

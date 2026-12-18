@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -391,4 +392,82 @@ func (r *LedgerRepo) ClaimAlerts(ctx context.Context) ([]Row, error) {
 		WHERE p.id = a.product_id AND a.resolved_at IS NULL AND a.notified_at IS NULL
 		RETURNING a.id, p.name AS product_name, p.conversion_factor::float8 AS conversion_factor,
 		          a.stock_ton::float8 AS stock_ton, a.min_ton::float8 AS min_ton`)
+}
+
+func (r *LedgerRepo) GetSetting(ctx context.Context, key, fallback string) (string, error) {
+	var value string
+	err := r.pool.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, key).Scan(&value)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return fallback, nil
+	}
+	if err != nil {
+		return fallback, err
+	}
+	if strings.TrimSpace(value) == "" {
+		return fallback, nil
+	}
+	return value, nil
+}
+
+func (r *LedgerRepo) SetSetting(ctx context.Context, key, value string) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, now())
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, key, value)
+	return err
+}
+
+// ClaimDailyReport reserves today's send. Returns true only for the first caller of the day.
+func (r *LedgerRepo) ClaimDailyReport(ctx context.Context, day, body string) (bool, error) {
+	tag, err := r.pool.Exec(ctx, `
+		INSERT INTO daily_report_sends (day, body) VALUES ($1::date, $2)
+		ON CONFLICT (day) DO NOTHING`, day, body)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (r *LedgerRepo) ClearDailyReport(ctx context.Context, day string) error {
+	_, err := r.pool.Exec(ctx, `DELETE FROM daily_report_sends WHERE day = $1::date`, day)
+	return err
+}
+
+func (r *LedgerRepo) SaveOwnerNotice(ctx context.Context, noticeType, title, body string, payload map[string]string) (int64, error) {
+	raw, err := jsonPayload(payload)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = r.pool.QueryRow(ctx, `
+		INSERT INTO owner_notices (notice_type, title, body, payload)
+		VALUES ($1, $2, $3, $4::jsonb)
+		RETURNING id`, noticeType, title, body, raw).Scan(&id)
+	return id, err
+}
+
+func (r *LedgerRepo) ListOwnerNotices(ctx context.Context, limit int) ([]Row, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 30
+	}
+	return r.query(ctx, `
+		SELECT id, notice_type, title, body, payload, created_at, seen_at
+		FROM owner_notices
+		ORDER BY created_at DESC
+		LIMIT $1`, limit)
+}
+
+func (r *LedgerRepo) SeeOwnerNotice(ctx context.Context, id int64) error {
+	_, err := r.pool.Exec(ctx, `UPDATE owner_notices SET seen_at = now() WHERE id = $1 AND seen_at IS NULL`, id)
+	return err
+}
+
+func jsonPayload(payload map[string]string) (string, error) {
+	if payload == nil {
+		return "{}", nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
 }

@@ -1,4 +1,4 @@
-import { CSSProperties, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { Row } from '../api';
 import { Bars, BarPoint } from '../components/Bars';
 import { Empty, PageProps, Seg, useRemote } from '../components/ui';
@@ -27,11 +27,18 @@ export function periodRange(period: Period, day: string, month: string) {
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
 }
 
-export function Reports({ token }: PageProps) {
+export function Reports({ token, reportDay }: PageProps & { reportDay?: string }) {
   const { t } = usePrefs();
   const [period, setPeriod] = useState<Period>('day');
-  const [day, setDay] = useState(localDay());
-  const [month, setMonth] = useState(localDay().slice(0, 7));
+  const [day, setDay] = useState(reportDay || localDay());
+  const [month, setMonth] = useState((reportDay || localDay()).slice(0, 7));
+
+  useEffect(() => {
+    if (!reportDay) return;
+    setDay(reportDay);
+    setPeriod('day');
+    setMonth(reportDay.slice(0, 7));
+  }, [reportDay]);
   const { from, to } = periodRange(period, day, month);
   const [data, loading] = useRemote<Row>(token, `/ledger/summary?from=${from}&to=${to}`, { brands: [], days: [] });
   const brands = (data.brands as Row[] || []).filter((row) => !isScenarioRow(row));

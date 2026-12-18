@@ -28,6 +28,7 @@ export interface Desk {
   saleNotices: string[];
   debtNotices: Row[];
   alerts: Row[];
+  notices: Row[];
   costs: Row[];
 }
 
@@ -200,7 +201,7 @@ export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
   const none = Promise.resolve([] as unknown);
   const debtsByStatus = (status: string) => (boss ? request(`/debts?page=1&page_size=100&status=${status}`, token).catch(() => []) : none);
   const bossOnly = (path: string) => (boss ? request(path, token).catch(() => []) : none);
-  const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, suppliersRaw, productsRaw, bossRaw, debtNoticesRaw, openRaw, partialRaw, lateRaw, alertsRaw, costsRaw] = await Promise.all([
+  const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, suppliersRaw, productsRaw, bossRaw, debtNoticesRaw, openRaw, partialRaw, lateRaw, alertsRaw, noticesRaw, costsRaw] = await Promise.all([
     request('/stock', token),
     bossOnly('/receipts?page=1&page_size=100'),
     request('/sales?page=1&page_size=100', token),
@@ -217,6 +218,7 @@ export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
     debtsByStatus('partial'),
     debtsByStatus('overdue'),
     bossOnly('/alerts'),
+    bossOnly('/notices'),
     bossOnly('/ledger/costs'),
   ]);
   const productRows = list(productsRaw);
@@ -248,6 +250,21 @@ export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
     saleNotices: Array.isArray(boss_?.data?.notices) ? (boss_!.data!.notices as string[]) : [],
     debtNotices: withoutScenario(list(debtNoticesRaw)),
     alerts: list(alertsRaw).filter((row) => !hiddenProducts.has(Number(row.product_id))),
+    notices: list(noticesRaw),
     costs: list(costsRaw),
   };
+}
+
+export type AppSettings = { daily_report_time: string; daily_report_tz: string };
+
+export async function loadSettings(token: string): Promise<AppSettings> {
+  const data = await get(token, '/settings') as AppSettings;
+  return {
+    daily_report_time: data.daily_report_time || '20:00',
+    daily_report_tz: data.daily_report_tz || 'Asia/Dushanbe',
+  };
+}
+
+export function saveSettings(token: string, dailyReportTime: string) {
+  return send(token, 'PUT', '/settings', { daily_report_time: dailyReportTime });
 }
