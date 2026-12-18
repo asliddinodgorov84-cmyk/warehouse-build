@@ -5,7 +5,12 @@
   --radius-sm: 14px;
   --radius-xs: 10px;
   --field-h: 52px;
-  --blur: saturate(180%) blur(24px);
+  /* Glass: one blur for big surfaces, one lighter blur for small chips. */
+  --glass-blur: 24px;
+  --glass-blur-soft: 14px;
+  --glass-sat: 160%;
+  --blur: saturate(var(--glass-sat)) blur(var(--glass-blur));
+  --blur-soft: saturate(var(--glass-sat)) blur(var(--glass-blur-soft));
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --fast: 180ms;
@@ -20,21 +25,33 @@
   --surface: #ffffff;
   --surface-2: #f0f0f2;
   --surface-glass: rgba(255, 255, 255, 0.72);
-  --glass: rgba(255, 255, 255, 0.7);
-  --glass-edge: rgba(255, 255, 255, 0.6);
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(255, 255, 255, 0.74);
+  --glass-soft: rgba(255, 255, 255, 0.5);
+  --glass-solid: rgba(255, 255, 255, 0.94);
+  --glass-border: rgba(0, 0, 0, 0.07);
+  --glass-edge: rgba(255, 255, 255, 0.85);
+  --glass-hi: inset 0 1px 0 var(--glass-edge);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 40px rgba(0, 0, 0, 0.08);
+  --glass-row: rgba(0, 0, 0, 0.035);
+  --pill: rgba(255, 255, 255, 0.95);
+  --pill-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
+  --seg-bg: rgba(118, 118, 128, 0.12);
+  --bubble-user: rgba(255, 255, 255, 0.92);
+  --bubble-bot: rgba(0, 0, 0, 0.05);
   --field: #ffffff;
   --seg-on: #ffffff;
   --text: #1d1d1f;
   --muted: #6e6e73;
-  --faint: #a1a1a6;
+  --faint: #737378;
   --line: rgba(0, 0, 0, 0.08);
   --line-strong: rgba(0, 0, 0, 0.16);
   --line-focus: rgba(0, 0, 0, 0.55);
   --ring: rgba(0, 0, 0, 0.08);
   --accent: #1d1d1f;
   --accent-text: #ffffff;
-  --blob: rgba(0, 0, 0, 0.05);
-  --scrim: rgba(0, 0, 0, 0.32);
+  --blob: rgba(120, 120, 120, 0.16);
+  --scrim: rgba(0, 0, 0, 0.28);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.06);
   --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.06), 0 18px 44px rgba(0, 0, 0, 0.1);
   --shadow-glass: 0 1px 0 var(--glass-edge) inset, 0 2px 6px rgba(0, 0, 0, 0.04), 0 24px 60px rgba(0, 0, 0, 0.1);
@@ -46,21 +63,33 @@
   --surface: #0d0d0d;
   --surface-2: #151515;
   --surface-glass: rgba(10, 10, 10, 0.72);
-  --glass: rgba(16, 16, 16, 0.62);
-  --glass-edge: rgba(255, 255, 255, 0.07);
+  --glass: rgba(22, 22, 22, 0.55);
+  --glass-strong: rgba(14, 14, 14, 0.7);
+  --glass-soft: rgba(255, 255, 255, 0.06);
+  --glass-solid: rgba(16, 16, 16, 0.96);
+  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --glass-hi: inset 0 1px 0 var(--glass-edge);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 48px rgba(0, 0, 0, 0.6);
+  --glass-row: rgba(255, 255, 255, 0.04);
+  --pill: rgba(255, 255, 255, 0.16);
+  --pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --seg-bg: rgba(255, 255, 255, 0.06);
+  --bubble-user: rgba(255, 255, 255, 0.16);
+  --bubble-bot: rgba(0, 0, 0, 0.4);
   --field: rgba(255, 255, 255, 0.04);
   --seg-on: rgba(255, 255, 255, 0.14);
   --text: #f5f5f7;
-  --muted: #8e8e93;
-  --faint: #5c5c60;
+  --muted: #98989d;
+  --faint: #85858a;
   --line: rgba(255, 255, 255, 0.08);
   --line-strong: rgba(255, 255, 255, 0.16);
   --line-focus: rgba(255, 255, 255, 0.5);
   --ring: rgba(255, 255, 255, 0.08);
   --accent: #f5f5f7;
   --accent-text: #000000;
-  --blob: rgba(255, 255, 255, 0.06);
-  --scrim: rgba(0, 0, 0, 0.6);
+  --blob: rgba(150, 150, 150, 0.09);
+  --scrim: rgba(0, 0, 0, 0.5);
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 28px rgba(0, 0, 0, 0.6);
   --shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 50px rgba(0, 0, 0, 0.75);
   --shadow-glass: 0 1px 0 var(--glass-edge) inset, 0 24px 70px rgba(0, 0, 0, 0.7);
@@ -118,17 +147,17 @@ p { margin: 0; }
   width: 60vmax;
   height: 60vmax;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--blob) 0%, transparent 65%);
-  animation: drift 48s ease-in-out infinite alternate;
+  background: radial-gradient(circle, var(--blob) 0%, transparent 68%);
+  will-change: transform;
+  animation: drift 26s ease-in-out infinite alternate;
 }
-.bg-drift span:nth-child(1) { top: -25vmax; left: -15vmax; }
-.bg-drift span:nth-child(2) { bottom: -30vmax; right: -20vmax; animation-duration: 62s; animation-delay: -12s; }
-.bg-drift span:nth-child(3) { top: 30%; left: 40%; width: 40vmax; height: 40vmax; animation-duration: 74s; animation-delay: -30s; }
-:root[data-theme='dark'] .bg-drift { display: none; }
+.bg-drift span:nth-child(1) { top: -18vmax; left: -16vmax; }
+.bg-drift span:nth-child(2) { bottom: -22vmax; right: -18vmax; animation-duration: 30s; animation-delay: -8s; }
+.bg-drift span:nth-child(3) { top: 34%; left: 30%; width: 44vmax; height: 44vmax; animation-duration: 22s; animation-delay: -14s; }
 @keyframes drift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(6vmax, 4vmax, 0) scale(1.08); }
-  100% { transform: translate3d(-4vmax, 7vmax, 0) scale(0.96); }
+  50% { transform: translate3d(8vmax, 5vmax, 0) scale(1.1); }
+  100% { transform: translate3d(-5vmax, 9vmax, 0) scale(0.94); }
 }
 
 /* ---------- Buttons and fields ---------- */
@@ -172,9 +201,6 @@ p { margin: 0; }
   height: 40px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
-  background: var(--glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   cursor: pointer;
   position: relative;
   transition: transform var(--fast) var(--ease), background-color var(--fast), border-color var(--fast);
@@ -286,9 +312,6 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
   justify-content: space-between;
   gap: 12px;
   padding: calc(12px + var(--safe-top)) clamp(16px, 4vw, 40px) 12px;
-  background: var(--surface-glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   border-bottom: 1px solid var(--line);
 }
 .brand-mark { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -320,9 +343,6 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
   box-shadow: var(--shadow);
 }
 .panel {
-  background: var(--glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   box-shadow: var(--shadow-glass);
 }
 .card { padding: 22px; display: grid; gap: 6px; animation: card-in 0.6s var(--ease) backwards; transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease), border-color 0.3s var(--ease); }
@@ -364,6 +384,7 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
 .list li:nth-child(n + 8), tbody tr:nth-child(n + 8) { animation-delay: 280ms; }
 @keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
 .list li b { font-weight: 600; }
+.list li > div > small { display: block; margin-top: 2px; font-size: 13px; }
 .list li .sub { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 .list li .end { text-align: right; font-variant-numeric: tabular-nums; }
 .list li.click { cursor: pointer; border-radius: var(--radius-xs); transition: background-color 0.2s; padding-left: 8px; padding-right: 8px; margin: 0 -8px; }
@@ -426,12 +447,7 @@ tr.low td:first-child { font-weight: 700; }
   padding: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-radius: var(--radius);
-  background: var(--glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-glass);
+  border-radius: 28px;
   transform: translateX(-50%);
   animation: dock-in 0.6s var(--ease) both 1.5s;
 }
@@ -479,9 +495,6 @@ tr.low td:first-child { font-weight: 700; }
   gap: 16px;
   padding-bottom: calc(24px + var(--safe-bottom));
   border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--line);
   border-bottom: 0;
   box-shadow: var(--shadow-glass);
@@ -519,9 +532,6 @@ tr.low td:first-child { font-weight: 700; }
   padding: 14px 18px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
-  background: var(--glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   animation: card-in 0.5s var(--ease) backwards;
 }
 .alert-strip::before { content: ''; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); }
@@ -591,9 +601,6 @@ tr.low td:first-child { font-weight: 700; }
   display: grid;
   gap: 14px;
   border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--glass);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--line);
   border-bottom: 0;
   box-shadow: var(--shadow-glass);
@@ -617,6 +624,79 @@ tr.low td:first-child { font-weight: 700; }
 @keyframes sheet-up { from { transform: translateY(105%); } to { transform: none; } }
 @keyframes sheet-down { from { transform: none; } to { transform: translateY(105%); } }
 @keyframes fade-out { to { opacity: 0; transform: scale(0.98); } }
+
+/* ---------- Install as an app ---------- */
+.login-top { gap: 8px; align-items: center; }
+.install { position: relative; margin-right: auto; }
+.top-actions .install { margin-right: 0; }
+.install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  animation: row-in 0.5s var(--ease) backwards 0.4s;
+}
+.install-btn:hover { border-color: var(--line-strong); }
+.install-btn:active { transform: scale(0.97); }
+.install-btn:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--ring), 0 0 0 1px var(--line-focus); }
+.install-hint {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 50;
+  width: min(280px, calc(100vw - 32px));
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-glass);
+  color: var(--text);
+  font-size: 14px;
+  animation: pop-in 0.3s var(--spring) backwards;
+}
+.top-actions .install-hint { left: auto; right: 0; }
+.install-page { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.install-page .login-top { justify-content: flex-end; }
+.install-card {
+  position: relative;
+  z-index: 1;
+  width: min(480px, calc(100% - 32px));
+  margin: 0 auto calc(32px + var(--safe-bottom));
+  padding: clamp(22px, 5vw, 34px);
+  gap: 16px;
+  justify-items: stretch;
+  text-align: center;
+}
+.install-card > .install { margin: 0; justify-self: center; }
+.install-card > .install .install-hint { left: 50%; transform: translateX(-50%); }
+.install-brand { display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-size: 18px; }
+.install-card h1 { font-size: clamp(26px, 6vw, 32px); }
+.qr {
+  justify-self: center;
+  width: min(320px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-lift);
+  animation: pop-in 0.6s var(--spring) backwards 0.15s;
+}
+.install-link { display: grid; gap: 4px; }
+.install-link a { color: var(--text); font-weight: 600; font-size: 17px; word-break: break-all; }
+.install-steps { display: grid; gap: 12px; text-align: left; }
+.install-steps section { display: grid; gap: 4px; padding: 14px 16px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--field); }
+.install-card a.btn { text-decoration: none; }
 
 .btn-spin {
   width: 16px;
@@ -665,10 +745,7 @@ tr.low td:first-child { font-weight: 700; }
   gap: 10px;
   padding: 16px;
   border-radius: var(--radius);
-  background: var(--glass);
   color: var(--text);
-  backdrop-filter: var(--blur);
-  -webkit-backdrop-filter: var(--blur);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-glass);
   transform-origin: calc(100% - 30px) calc(100% + 42px);
@@ -696,7 +773,6 @@ tr.low td:first-child { font-weight: 700; }
 }
 .assist-log p.bot { justify-self: start; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-bottom-left-radius: 6px; }
 .assist-log p.user { justify-self: end; background: var(--accent); color: var(--accent-text); border-bottom-right-radius: 6px; }
-.assist-log p.user::selection, .assist-log p.user *::selection { background: var(--muted); color: var(--accent-text); }
 .assist-note .assist-confirm { width: 88%; }
 .assist-confirm p { margin: 0; font-size: 13px; }
 .assist-confirm .field { gap: 4px; }
@@ -794,16 +870,106 @@ tr.low td:first-child { font-weight: 700; }
   .bars { gap: 4px; }
   .bar .where, .bar .what, .bar .sum { display: none; }
   .axis, .bar .track { height: 140px; }
-  .dock { left: 12px; right: 84px; max-width: none; transform: none; animation-name: dock-in-narrow; }
+  .dock { left: 12px; right: 84px; bottom: calc(14px + var(--safe-bottom)); max-width: none; transform: none; animation-name: dock-in-narrow; }
+  .sheet { border-bottom: 0; }
   .assist { right: 10px; left: 10px; width: auto; bottom: calc(88px + var(--safe-bottom)); }
   .assist form { grid-template-columns: 1fr 1fr; }
   .assist form input { grid-column: 1 / -1; }
 }
 @keyframes dock-in-narrow { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 
-/* ---------- Browsers without backdrop blur get a solid surface ---------- */
+/* ---------- Glass ----------
+   .glass        panels and cards
+   .glass-strong windows, sheets, header, dock
+   .glass-soft   small chips and buttons (lighter blur)
+   The same look is attached to the existing surfaces below, so markup stays as it was.
+   Rows inside lists never blur: they use a plain translucent fill. */
+.glass, .card, .panel, .alert-strip,
+.glass-strong, .topbar, .dock, .sheet, .assist, .login-sheet, .install-hint {
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-hi), var(--glass-shadow);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+.glass, .card, .panel, .alert-strip { background: var(--glass); }
+.glass-strong, .topbar, .dock, .sheet, .assist, .login-sheet, .install-hint { background: var(--glass-strong); }
+.glass-soft, .icon-btn, .install-btn, .seg {
+  border: 1px solid var(--glass-border);
+  background: var(--glass-soft);
+  box-shadow: var(--glass-hi);
+  backdrop-filter: var(--blur-soft);
+  -webkit-backdrop-filter: var(--blur-soft);
+}
+.seg { background: var(--seg-bg); }
+
+/* Cards lift on hover and give a little when pressed. */
+.card { transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+.card:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: var(--glass-hi), var(--shadow-lift); }
+.card:active { transform: scale(0.98); }
+
+/* Header: glass over the scrolled content; the hairline shows only once the page moves. */
+.topbar { border: 0; border-bottom: 1px solid transparent; border-radius: 0; box-shadow: none; transition: border-color 0.25s var(--ease), box-shadow 0.25s var(--ease); }
+.topbar.scrolled { border-bottom-color: var(--glass-border); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06); }
+.login-sheet { border-bottom: 0; }
+
+/* Sliding highlight for the dock and the segmented controls (position set by pill.ts). */
+.seg, .dock { isolation: isolate; }
+.seg { position: relative; }
+.seg::before, .dock::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  width: var(--pill-w, 0px);
+  transform: translateX(var(--pill-x, 0px));
+  background: var(--pill);
+  box-shadow: var(--pill-shadow);
+  opacity: 0;
+  pointer-events: none;
+}
+.seg::before { top: 3px; bottom: 3px; border-radius: var(--radius-xs); }
+.dock::before { top: 6px; bottom: 6px; border-radius: 22px; }
+.dock button { border-radius: 22px; }
+.seg.has-pill::before, .dock.has-pill::before {
+  opacity: 1;
+  transition: transform 0.42s var(--spring), width 0.42s var(--spring);
+}
+.seg.has-pill button.on { background: transparent; box-shadow: none; }
+.dock.has-pill button.on { background: transparent; color: var(--text); }
+
+/* Sheets: an iOS-style sheet with a grab handle over a blurred, dimmed page. */
+.sheet::before {
+  content: '';
+  justify-self: center;
+  width: 38px;
+  height: 5px;
+  margin: -10px 0 -6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+@media (min-width: 700px) {
+  .sheet::before { display: none; }
+  .sheet-backdrop.menu { place-items: start end; padding: calc(68px + var(--safe-top)) clamp(16px, 4vw, 40px) 0; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .sheet-backdrop.menu .sheet { width: min(400px, 100%); max-height: 70vh; transform-origin: top right; animation: menu-in 0.32s var(--spring) backwards; }
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
+
+/* Assistant bubbles: the user's note is the lighter glass, the reply the darker one. Text is always --text. */
+.assist-log p.bot, .assist-log p.user { border: 1px solid var(--glass-border); color: var(--text); box-shadow: var(--glass-hi); }
+.assist-log p.bot { background: var(--bubble-bot); }
+.assist-log p.user { background: var(--bubble-user); box-shadow: var(--glass-hi), 0 4px 14px rgba(0, 0, 0, 0.08); }
+
+/* Bell counter: always the opposite of the page so it stands out in both themes. */
+.icon-btn .badge { background: var(--text); color: var(--bg); box-shadow: 0 0 0 2px var(--bg); }
+
+/* Rows and tracks: translucent fill, no blur. */
+.list li.click:hover, tbody tr:hover { background: var(--glass-row); }
+.tile .meter, .bar .track { background: var(--glass-row); }
+
+/* ---------- Browsers without backdrop blur: translucent fill, no blur ---------- */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .panel, .login-sheet, .assist, .sheet, .dock, .topbar, .alert-strip, .icon-btn { background: var(--surface); }
+  .glass, .card, .panel, .alert-strip,
+  .glass-strong, .topbar, .dock, .sheet, .assist, .login-sheet, .install-hint { background: var(--glass-solid); }
 }
 
 /* ---------- Reduced motion: everything appears at once ---------- */

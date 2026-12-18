@@ -15,6 +15,8 @@ import { Bell } from './components/Bell';
 import { ErrorCatch } from './components/ErrorCatch';
 import { Logo } from './components/Logo';
 import { Splash } from './components/Splash';
+import { InstallButton } from './components/InstallButton';
+import { usePill, useScrolled } from './pill';
 import { Toggles } from './components/Toggles';
 import { PageProps, useToast } from './components/ui';
 import { prefersReducedMotion } from './motion';
@@ -36,6 +38,16 @@ const pages: { id: Page; title: Key; boss: boolean; render: (props: PageProps & 
   { id: 'loaders', title: 'navLoaders', boss: true, render: (p) => <Loaders desk={p.desk} /> },
 ];
 
+function TopBar({ children }: { children: ReactNode }) {
+  const scrolled = useScrolled();
+  return <header className={scrolled ? 'topbar scrolled' : 'topbar'}>{children}</header>;
+}
+
+function Dock({ label, active, children }: { label: string; active: string; children: ReactNode }) {
+  const ref = usePill<HTMLElement>(active);
+  return <nav className="dock" aria-label={label} ref={ref}>{children}</nav>;
+}
+
 function Backdrop() {
   return (
     <div className="bg-drift" aria-hidden="true">
@@ -47,7 +59,7 @@ function Backdrop() {
 }
 
 export default function App() {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const saved = loadSession();
   const [user, setUser] = useState<BossUser | null>(saved?.user ?? null);
   const [token, setToken] = useState<string | null>(saved?.token ?? null);
@@ -135,7 +147,7 @@ export default function App() {
         {intro}
         <div className={`login${splash ? ' login-wait' : ''}${leaving ? ' login-leave' : ''}`}>
           <Backdrop />
-          <div className="login-top"><Toggles /></div>
+          <div className="login-top"><InstallButton /><Toggles /></div>
           <div className="login-brand">
             <Logo size={68} />
             <p>{t('brand')}</p>
@@ -166,31 +178,32 @@ export default function App() {
       {toastNode}
       <div className="app app-enter">
         <Backdrop />
-        <header className="topbar">
+        <TopBar>
           <div className="brand-mark">
             <Logo size={30} />
             <b>{t('brand')}</b>
             <span>{[user.full_name, boss ? t('roleBoss') : t('roleSeller')].filter((v, i, all) => all.indexOf(v) === i).join(' · ')}{busy ? ` · ${t('updating')}` : ''}</span>
           </div>
           <div className="top-actions">
+            <InstallButton compact />
             {boss && <Bell desk={desk} token={token} onChanged={refresh} toast={toast} />}
             <Toggles />
             <button type="button" className="btn ghost sm" onClick={onLogout}>{t('logout')}</button>
           </div>
-        </header>
+        </TopBar>
         <main className="stage">
           {error && <p className="err">{error}</p>}
           {entered && desk && <ErrorCatch key={current.id}>{current.render(props)}</ErrorCatch>}
           {!desk && <p className="muted">{t('loading')}</p>}
         </main>
         {entered && (
-          <nav className="dock" aria-label={t('menu')}>
+          <Dock label={t('menu')} active={`${current.id}|${lang}`}>
             {visiblePages.map((item) => (
               <button key={item.id} type="button" className={current.id === item.id ? 'on' : ''} onClick={() => setPage(item.id)}>
                 {t(item.title)}
               </button>
             ))}
-          </nav>
+          </Dock>
         )}
         <Assistant desk={desk} token={token} boss={boss} onChanged={refresh} autoOpen={entered && boss} />
       </div>

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -209,9 +210,17 @@ func (h *Handler) Routes() http.Handler {
 	return r
 }
 
+// Alpine has no mime.types file, so the PWA manifest would otherwise go out as text/plain.
+func init() {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
+
 // serveStatic serves the Vite boss build. Missing paths fall back to index.html (SPA).
 func serveStatic(w http.ResponseWriter, req *http.Request, root string) {
 	clean := filepath.Clean("/" + req.URL.Path)
+	if clean == "/sw.js" || clean == "/index.html" || clean == "/" || clean == "/manifest.webmanifest" {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
 	if clean == "/" {
 		http.ServeFile(w, req, filepath.Join(root, "index.html"))
 		return
@@ -226,6 +235,7 @@ func serveStatic(w http.ResponseWriter, req *http.Request, root string) {
 		http.ServeFile(w, req, full)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-cache")
 	http.ServeFile(w, req, filepath.Join(root, "index.html"))
 }
 

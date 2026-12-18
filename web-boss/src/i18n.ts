@@ -221,6 +221,19 @@ const ru = {
   tapReport: 'Отчёт за месяц',
   tapLoaders: 'Грузчики',
   tapHints: 'Подсказки',
+  installApp: 'Установить приложение',
+  installIosHint: 'Нажмите «Поделиться», затем «На экран Домой».',
+  installClose: 'Понятно',
+  installTitle: 'Установите «Склад» на телефон',
+  installLead: 'Наведите камеру телефона на код. Откроется сайт, и его можно поставить на главный экран как приложение.',
+  installLink: 'Ссылка на сайт',
+  installCopy: 'Скопировать ссылку',
+  installCopied: 'Ссылка скопирована',
+  installAndroid: 'Android',
+  installAndroidSteps: 'Откройте ссылку в Chrome и нажмите «Установить приложение». Если кнопки нет: меню ⋮ → «Добавить на главный экран».',
+  installIphone: 'iPhone',
+  installIphoneSteps: 'Откройте ссылку в Safari, нажмите «Поделиться», затем «На экран Домой».',
+  installOpen: 'Открыть сайт',
 };
 
 export type Key = keyof typeof ru;
@@ -446,6 +459,19 @@ const uz: Record<Key, string> = {
   tapReport: 'Ойлик ҳисобот',
   tapLoaders: 'Юкчилар',
   tapHints: 'Маслаҳат',
+  installApp: 'Иловани ўрнатиш',
+  installIosHint: '«Улашиш» тугмасини, кейин «Бош экранга» бандини босинг.',
+  installClose: 'Тушунарли',
+  installTitle: '«Омбор»ни телефонга ўрнатинг',
+  installLead: 'Телефон камерасини кодга қаратинг. Сайт очилади, уни бош экранга илова сифатида қўйиш мумкин.',
+  installLink: 'Сайт ҳаволаси',
+  installCopy: 'Ҳаволадан нусха олиш',
+  installCopied: 'Ҳаволадан нусха олинди',
+  installAndroid: 'Android',
+  installAndroidSteps: 'Ҳаволани Chrome’да очинг ва «Иловани ўрнатиш» тугмасини босинг. Тугма бўлмаса: ⋮ меню → «Бош экранга қўшиш».',
+  installIphone: 'iPhone',
+  installIphoneSteps: 'Ҳаволани Safari’да очинг, «Улашиш» тугмасини, кейин «Бош экранга» бандини босинг.',
+  installOpen: 'Сайтни очиш',
 };
 
 const dict: Record<Lang, Record<Key, string>> = { ru, uz };

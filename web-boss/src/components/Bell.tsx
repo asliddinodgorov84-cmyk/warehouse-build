@@ -33,7 +33,7 @@ export function Bell({ desk, token, onChanged, toast }: { desk: Desk | null; tok
         {fresh > 0 && <span className="badge">{fresh}</span>}
       </button>
       {open && (
-        <Sheet title={t('alertsTitle')} onClose={() => setOpen(false)}>
+        <Sheet title={t('alertsTitle')} onClose={() => setOpen(false)} menu>
           {alerts.length === 0 && <Empty text={t('noAlerts')} />}
           <ul className="list">
             {alerts.map((row) => {

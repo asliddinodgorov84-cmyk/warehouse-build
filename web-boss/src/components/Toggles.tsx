@@ -1,10 +1,12 @@
+import { usePill } from '../pill';
 import { usePrefs } from '../prefs';
 
 export function Toggles() {
   const { lang, theme, setLang, setTheme, t } = usePrefs();
+  const seg = usePill<HTMLDivElement>(lang);
   return (
     <div className="toggles">
-      <div className="seg" role="group" aria-label={t('language')}>
+      <div className="seg" role="group" aria-label={t('language')} ref={seg}>
         <button type="button" className={lang === 'ru' ? 'on' : ''} aria-pressed={lang === 'ru'} onClick={() => setLang('ru')}>Рус</button>
         <button type="button" className={lang === 'uz' ? 'on' : ''} aria-pressed={lang === 'uz'} onClick={() => setLang('uz')}>Ўзб</button>
       </div>

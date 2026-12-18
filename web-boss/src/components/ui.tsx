@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { get } from '../api';
 import type { Desk } from '../api';
+import { usePill } from '../pill';
 
 export type PageProps = {
   desk: Desk;
@@ -11,7 +12,7 @@ export type PageProps = {
   toast: (text: string) => void;
 };
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, onClose, children, menu = false }: { title: string; onClose: () => void; children: ReactNode; menu?: boolean }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -20,7 +21,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return createPortal(
-    <div className="sheet-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className={menu ? 'sheet-backdrop menu' : 'sheet-backdrop'} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="panel-head">
           <h2>{title}</h2>
@@ -53,8 +54,9 @@ export function Seg<T extends string>({ value, options, onChange, big, label }: 
   big?: boolean;
   label?: string;
 }) {
+  const ref = usePill<HTMLDivElement>(`${value}|${options.map((option) => option.label).join('|')}`);
   return (
-    <div className={big ? 'seg big' : 'seg'} role="group" aria-label={label}>
+    <div className={big ? 'seg big' : 'seg'} role="group" aria-label={label} ref={ref}>
       {options.map((option) => (
         <button
           key={option.value}
