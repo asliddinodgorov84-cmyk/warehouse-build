@@ -37,6 +37,8 @@ func (h *Handler) ledgerRoutes(r chi.Router) {
 	r.Get("/settings", h.getSettings)
 	r.Put("/settings", h.putSettings)
 	r.Get("/tts", h.speech)
+	r.Get("/assistant/gemini", h.geminiStatus)
+	r.Post("/assistant/gemini", h.geminiPing)
 }
 
 // Seller (role admin) works with sales and stock only: no purchase prices, debts or reports.
@@ -45,8 +47,8 @@ var sellerRoutes = []struct {
 	path   *regexp.Regexp
 }{
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/(stock|products|sales)(/\d+)?/?$`)},
-	{http.MethodGet, regexp.MustCompile(`^/api/v1/(units|counterparties/buyers|tts)/?$`)},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices)/?$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/(units|counterparties/buyers|tts|assistant/gemini)/?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices|assistant/gemini)/?$`)},
 }
 
 func sellerMay(r *http.Request) bool {

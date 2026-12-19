@@ -65,11 +65,17 @@ func main() {
 	auditSvc := service.NewAuditService(auditRepo)
 	pushSvc := service.NewPushService(&cfg.Push, logger)
 	pushSvc.SetRecorder(accountRepo.SaveDebtNotice)
+	geminiSvc := service.NewGeminiService(&cfg.Gemini, logger)
+	if !geminiSvc.Ready() {
+		logger.Warn("GEMINI_API_KEY is empty: Ёрдамчи keeps the old answers")
+	} else {
+		logger.Info("Gemini ready", zap.String("model", geminiSvc.Model()))
+	}
 
 	// Initialize handlers
 	h := handler.NewHandler(
 		productSvc, receiptSvc, saleSvc, debtSvc,
-		loaderSvc, stockSvc, counterpartySvc, deviceSvc, auditSvc, accountRepo, ledgerRepo, logger,
+		loaderSvc, stockSvc, counterpartySvc, deviceSvc, auditSvc, accountRepo, ledgerRepo, geminiSvc, logger,
 	)
 
 	// Initialize and start debt worker

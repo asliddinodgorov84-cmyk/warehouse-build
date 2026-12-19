@@ -40,6 +40,7 @@ type Handler struct {
 	auditSvc      *service.AuditService
 	accounts      *repository.AccountRepo
 	ledger        *repository.LedgerRepo
+	gemini        *service.GeminiService
 	sessions      sync.Map
 	validate      *validator.Validate
 	logger        *zap.Logger
@@ -63,6 +64,7 @@ func NewHandler(
 	auditSvc *service.AuditService,
 	accounts *repository.AccountRepo,
 	ledger *repository.LedgerRepo,
+	gemini *service.GeminiService,
 	logger *zap.Logger,
 ) *Handler {
 	return &Handler{
@@ -77,6 +79,7 @@ func NewHandler(
 		auditSvc:        auditSvc,
 		accounts:        accounts,
 		ledger:          ledger,
+		gemini:          gemini,
 		validate:        validator.New(),
 		logger:          logger,
 	}

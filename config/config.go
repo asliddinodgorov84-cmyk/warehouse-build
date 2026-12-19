@@ -13,7 +13,14 @@ type Config struct {
 	Database      DatabaseConfig
 	Push          PushConfig
 	Worker        WorkerConfig
+	Gemini        GeminiConfig
 	LoginPassword string
+}
+
+// GeminiConfig is read only on the server. The API key never goes to the browser.
+type GeminiConfig struct {
+	APIKey string
+	Model  string
 }
 
 type ServerConfig struct {
@@ -94,6 +101,10 @@ func Load() *Config {
 			BatchSize:         getEnvInt("WORKER_BATCH_SIZE", 100),
 			DailyReportTime:   getEnv("DAILY_REPORT_TIME", "20:00"),
 			DailyReportTZ:     getEnv("DAILY_REPORT_TZ", "Asia/Dushanbe"),
+		},
+		Gemini: GeminiConfig{
+			APIKey: strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+			Model:  getEnv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
 		},
 		LoginPassword: loginPassword,
 	}

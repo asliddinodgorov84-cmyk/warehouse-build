@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Desk, createReceipt, createSale, deliverReport, findOrCreateParty, speechAudio } from '../api';
+import { Desk, createReceipt, createSale, deliverReport, findOrCreateParty, geminiStatus, speechAudio } from '../api';
 import {
   LedgerDraft, ask, creditWords, hints, noWords, paidWords, say, spokenUzbek, teamReport, uzLatin, yesWords,
 } from '../assistant';
@@ -152,6 +152,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   const turn = useRef(0);
   const clip = useRef<HTMLAudioElement | null>(null);
   const missingVoiceTold = useRef(false);
+  const geminiTold = useRef(false);
   const greeted = useRef(false);
   const log = useRef<HTMLDivElement | null>(null);
   ctx.current = { desk, token, boss, uiLang: lang };
@@ -161,6 +162,20 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     const box = log.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [notes, open]);
+
+  useEffect(() => {
+    if (!open || !token || !boss || geminiTold.current) return;
+    let alive = true;
+    void geminiStatus(token).then((status) => {
+      if (!alive || status.ready || geminiTold.current) return;
+      geminiTold.current = true;
+      const text = lang === 'uz' ? (status.message_uz || say('uz', 'geminiMissing')) : (status.message_ru || say('ru', 'geminiMissing'));
+      addNotes({ id: nextId(), role: 'bot', text });
+    }).catch(() => {
+      /* status is optional; the old assistant keeps working */
+    });
+    return () => { alive = false; };
+  }, [open, token, boss, lang]);
 
   useEffect(() => {
     setNotes((list) => (list.length === 1 && list[0].role === 'bot' && !list[0].draft ? [{ ...list[0], text: say(lang, 'greet') }] : list));

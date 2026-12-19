@@ -87,6 +87,13 @@ export function get(token: string, path: string) {
   return request(path, token).then((body) => body.data ?? body);
 }
 
+export type GeminiStatus = { ready: boolean; model: string; message_ru?: string; message_uz?: string };
+
+export async function geminiStatus(token: string): Promise<GeminiStatus> {
+  const data = await get(token, '/assistant/gemini') as GeminiStatus;
+  return { ready: Boolean(data?.ready), model: String(data?.model || ''), message_ru: data?.message_ru, message_uz: data?.message_uz };
+}
+
 export function list(payload: unknown): Row[] {
   if (Array.isArray(payload)) return payload;
   if (payload && typeof payload === 'object' && Array.isArray((payload as { data?: unknown }).data)) {
