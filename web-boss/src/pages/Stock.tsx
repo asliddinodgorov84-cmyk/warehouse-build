@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { send } from '../api';
 import { Empty, Field, PageProps, Sheet } from '../components/ui';
 import { usePrefs } from '../prefs';
+import { shownError } from '../tajik';
 import { bags, bagsPerTon, money, productIndex, tons } from './format';
 
 export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
@@ -51,7 +52,7 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
       toast(t('saved'));
       await onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('error'));
+      setError(err instanceof Error ? shownError(err.message) : t('error'));
     } finally {
       setBusy(false);
     }

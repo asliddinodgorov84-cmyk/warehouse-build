@@ -3,6 +3,7 @@ import { Desk, send } from '../api';
 import { usePrefs } from '../prefs';
 import { bags, dateTime } from '../pages/format';
 import { Empty, Sheet, errorText } from './ui';
+import { tajikNotice } from '../tajik';
 
 type NoticeKind = 'stock' | 'owner';
 
@@ -13,7 +14,8 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
   toast: (text: string) => void;
   onOpenReport?: (day: string) => void;
 }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
+  const shown = (text: string) => (lang === 'tg' ? tajikNotice(text) : text);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const alerts = desk?.alerts ?? [];
@@ -68,9 +70,9 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
               return (
                 <li key={`n-${id}`}>
                   <div>
-                    <b>{row.title || t('dailyReportTitle')}</b>
+                    <b>{shown(row.title || '') || t('dailyReportTitle')}</b>
                     <small className="muted" style={{ whiteSpace: 'pre-wrap' }}>
-                      {String(row.body || '')}
+                      {shown(String(row.body || ''))}
                       {' · '}{dateTime(row.created_at)}
                     </small>
                   </div>

@@ -20,6 +20,7 @@ type PushService struct {
 	logger *zap.Logger
 	client *http.Client
 	record func(ctx context.Context, phone, title, body string, data map[string]string) error
+	lang   func(ctx context.Context) string
 }
 
 func NewPushService(cfg *config.PushConfig, logger *zap.Logger) *PushService {
@@ -111,11 +112,14 @@ func (s *PushService) NotifyDebtDue(ctx context.Context, debt *models.DebtOverdu
 	if len(targets) == 0 {
 		problems = append(problems, fmt.Errorf("нет телефона оператора"))
 	}
+	title, body := "Оператору: срок долга наступил",
+		fmt.Sprintf("Покупатель: %s\nТелефон: %s\nСумма: %.3f т (%.2f)\nСрок: %s\nПрошло: %s",
+			debt.BuyerName, buyerPhone, debt.AmountTon, debt.AmountMoney, when, late)
+	if len(targets) > 0 {
+		title, body = s.localized(ctx, title, body)
+	}
 	for _, phone := range targets {
-		if err := s.send(ctx, phone, "Оператору: срок долга наступил",
-			fmt.Sprintf("Покупатель: %s\nТелефон: %s\nСумма: %.3f т (%.2f)\nСрок: %s\nПрошло: %s",
-				debt.BuyerName, buyerPhone, debt.AmountTon, debt.AmountMoney, when, late),
-			operatorData); err != nil {
+		if err := s.send(ctx, phone, title, body, operatorData); err != nil {
 			problems = append(problems, fmt.Errorf("оператор %s: %w", phone, err))
 		}
 	}
@@ -125,6 +129,7 @@ func (s *PushService) NotifyDebtDue(ctx context.Context, debt *models.DebtOverdu
 // NotifyOwner pushes a message to the owner's phones. With the record/mock
 // providers it stays in the boss site's alert list, not among debt notices.
 func (s *PushService) NotifyOwner(ctx context.Context, phones []string, title, body string, data map[string]string) error {
+	title, body = s.localized(ctx, title, body)
 	switch s.cfg.Provider {
 	case "telegram":
 		return s.sendTelegram(ctx, title, body, data)

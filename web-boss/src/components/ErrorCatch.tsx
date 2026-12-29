@@ -1,4 +1,5 @@
 import { Component, ReactNode } from 'react';
+import { tajikChosen } from '../tajik';
 
 type Props = { children: ReactNode; fallback?: ReactNode; onError?: () => void };
 type State = { broken: boolean };
@@ -18,11 +19,12 @@ export class ErrorCatch extends Component<Props, State> {
   render() {
     if (this.state.broken) {
       if (this.props.fallback !== undefined) return this.props.fallback;
+      const tajik = tajikChosen();
       return (
         <div className="boot-fail" role="alert">
-          <p>Не удалось загрузить, обновите страницу</p>
+          <p>{tajik ? 'Бор нашуд, саҳифаро нав кунед' : 'Не удалось загрузить, обновите страницу'}</p>
           <button type="button" onClick={() => window.location.reload()}>
-            Обновить
+            {tajik ? 'Нав кардан' : 'Обновить'}
           </button>
         </div>
       );

@@ -65,6 +65,14 @@ func main() {
 	auditSvc := service.NewAuditService(auditRepo)
 	pushSvc := service.NewPushService(&cfg.Push, logger)
 	pushSvc.SetRecorder(accountRepo.SaveDebtNotice)
+	pushSvc.SetLanguageSource(func(ctx context.Context) string {
+		lang, err := ledgerRepo.GetSetting(ctx, service.PushLangSetting, "ru")
+		if err != nil {
+			logger.Error("Push language setting", zap.Error(err))
+			return "ru"
+		}
+		return lang
+	})
 	geminiSvc := service.NewGeminiService(&cfg.Gemini, logger)
 	if !geminiSvc.Ready() {
 		logger.Warn("GEMINI_API_KEY is empty: Ёрдамчи keeps the old answers")

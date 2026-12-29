@@ -1,5 +1,6 @@
 import { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Key, Lang, translate } from './i18n';
+import { markPushLang } from './pushLang';
 
 export type Theme = 'light' | 'dark';
 
@@ -34,7 +35,7 @@ function remember(key: string, value: string) {
 const PrefsContext = createContext<Prefs | null>(null);
 
 export function PrefsProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => stored(LANG_KEY, ['ru', 'uz'] as const, 'ru'));
+  const [lang, setLangState] = useState<Lang>(() => stored(LANG_KEY, ['ru', 'uz', 'tg'] as const, 'ru'));
   const [theme, setThemeState] = useState<Theme>(() => stored(THEME_KEY, ['light', 'dark'] as const, 'dark'));
 
   useEffect(() => {
@@ -43,10 +44,12 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
-    document.documentElement.lang = lang === 'uz' ? 'uz-Cyrl' : 'ru';
+    document.documentElement.lang = lang === 'uz' ? 'uz-Cyrl' : lang === 'tg' ? 'tg' : 'ru';
+    document.title = lang === 'tg' ? 'Анбор — роҳбар' : 'Склад — руководитель';
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {
+    markPushLang(stored<Lang>(LANG_KEY, ['ru', 'uz', 'tg'], 'ru'), next);
     remember(LANG_KEY, next);
     setLangState(next);
   }, []);

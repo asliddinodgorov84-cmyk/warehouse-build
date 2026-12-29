@@ -62,6 +62,12 @@
           if (fail) fail.classList.add('show');
         }
         window.__markAppBooted = function () { ok = true; if (fail) fail.classList.remove('show'); };
+        try {
+          if (localStorage.getItem('wh_lang') === 'tg' && fail && reload) {
+            fail.querySelector('p').textContent = 'Бор нашуд, саҳифаро нав кунед';
+            reload.textContent = 'Нав кардан';
+          }
+        } catch (e) {}
         if (reload) reload.onclick = function () { location.reload(); };
         window.addEventListener('error', function () {
           var root = document.getElementById('root');

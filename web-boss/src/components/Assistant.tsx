@@ -2,15 +2,31 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Desk, createReceipt, createSale, deliverReport, findOrCreateParty, geminiStatus, speechAudio } from '../api';
 import {
-  LedgerDraft, ask, creditWords, hints, noWords, paidWords, say, spokenUzbek, teamReport, uzLatin, yesWords,
+  AskContext, LedgerDraft, Phrase, ask, creditWords, hints, noWords, paidWords, say, spokenUzbek, teamReport, uzLatin, yesWords,
 } from '../assistant';
-import type { Key, Lang } from '../i18n';
+import { tajikNo, tajikPayment, tajikYes } from '../assistantTajik';
+import { translate, type Key, type Lang } from '../i18n';
+import { tajikError } from '../tajik';
 import { usePrefs } from '../prefs';
 import { bags, bagsPerTon, inDays, localDay, localInput, money } from '../pages/format';
 import { Seg, errorText } from './ui';
 
 type DraftState = LedgerDraft & { state: 'open' | 'saving' | 'done' | 'cancelled'; due: string; lang: Lang; error?: string };
-type Note = { id: number; role: 'user' | 'bot'; text: string; draft?: DraftState };
+/** How to rebuild a reply when the interface switches to or from Tajik. */
+type Again = (lang: Lang, ctx: AskContext) => string | Promise<string>;
+type Note = { id: number; role: 'user' | 'bot'; text: string; draft?: DraftState; again?: Again };
+
+const phrase = (key: Phrase, vars?: (lang: Lang) => Record<string, string | number>): Again => (lang) => say(lang, key, vars?.(lang));
+
+function tajikSaveError(err: unknown) {
+  const raw = err instanceof Error ? err.message : '';
+  const shown = tajikError(raw);
+  return shown && shown !== raw ? shown : translate('tg', 'assistSaveFailed');
+}
+
+function draftVoice(draftLang: Lang, uiLang: Lang): Lang {
+  return uiLang === 'tg' || draftLang === 'tg' ? uiLang : draftLang;
+}
 
 const taps: { label: Key; boss: boolean }[] = [
   { label: 'tapToday', boss: true },
@@ -142,7 +158,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   const { lang, t } = usePrefs();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
-  const [notes, setNotes] = useState<Note[]>(() => [{ id: nextId(), role: 'bot', text: say(lang, 'greet') }]);
+  const [notes, setNotes] = useState<Note[]>(() => [{ id: nextId(), role: 'bot', text: say(lang, 'greet'), again: phrase('greet') }]);
   const [listening, setListening] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem(voiceKey) !== 'off');
@@ -155,6 +171,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   const geminiTold = useRef(false);
   const greeted = useRef(false);
   const log = useRef<HTMLDivElement | null>(null);
+  const shownLang = useRef(lang);
   ctx.current = { desk, token, boss, uiLang: lang };
   voiceRef.current = voiceOn;
 
@@ -170,7 +187,8 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
       if (!alive || status.ready || geminiTold.current) return;
       geminiTold.current = true;
       const text = lang === 'uz' ? (status.message_uz || say('uz', 'geminiMissing')) : (status.message_ru || say('ru', 'geminiMissing'));
-      addNotes({ id: nextId(), role: 'bot', text });
+      const again: Again = (to) => (to === 'tg' ? say('tg', 'geminiMissing') : to === 'uz' ? (status.message_uz || say('uz', 'geminiMissing')) : (status.message_ru || say('ru', 'geminiMissing')));
+      addNotes({ id: nextId(), role: 'bot', text: lang === 'tg' ? say('tg', 'geminiMissing') : text, again });
     }).catch(() => {
       /* status is optional; the old assistant keeps working */
     });
@@ -178,7 +196,21 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   }, [open, token, boss, lang]);
 
   useEffect(() => {
-    setNotes((list) => (list.length === 1 && list[0].role === 'bot' && !list[0].draft ? [{ ...list[0], text: say(lang, 'greet') }] : list));
+    const before = shownLang.current;
+    shownLang.current = lang;
+    if (before !== lang && (before === 'tg' || lang === 'tg')) {
+      missingVoiceTold.current = false;
+      setNotes((list) => list.map((note) => (note.draft?.error ? { ...note, draft: { ...note.draft, error: undefined } } : note)));
+      for (const note of notes) {
+        if (!note.again) continue;
+        void Promise.resolve().then(() => note.again?.(lang, ctx.current)).then((text) => {
+          if (text === undefined || ctx.current.uiLang !== lang) return;
+          setNotes((list) => list.map((item) => (item.id === note.id ? { ...item, text } : item)));
+        }).catch(() => { /* keep the old line */ });
+      }
+    } else {
+      setNotes((list) => (list.length === 1 && list[0].role === 'bot' && !list[0].draft ? [{ ...list[0], text: say(lang, 'greet') }] : list));
+    }
     stopListening();
     stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +250,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   function voiceMissing(speechLang: Lang) {
     if (missingVoiceTold.current) return;
     missingVoiceTold.current = true;
-    addNotes({ id: nextId(), role: 'bot', text: say(speechLang, 'voiceMissing') });
+    addNotes({ id: nextId(), role: 'bot', text: say(speechLang, 'voiceMissing'), again: phrase('voiceMissing') });
   }
 
   function utter(text: string, voice: SpeechSynthesisVoice) {
@@ -240,6 +272,12 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
       const ru = voices.find((item) => /милена|milena/i.test(item.name)) || voices.find((item) => item.lang.toLowerCase().startsWith('ru'));
       if (ru) utter(text.replace(/\n+/g, '. '), ru);
       else voiceMissing('ru');
+      return;
+    }
+    if (speechLang === 'tg') {
+      const tg = voices.find((item) => item.lang.toLowerCase().startsWith('tg'));
+      if (tg) utter(text.replace(/\n+/g, '. '), tg);
+      else voiceMissing('tg');
       return;
     }
     const spoken = spokenUzbek(text);
@@ -282,7 +320,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
         : code === 'no-speech'
           ? 'assistNoSpeech'
           : 'assistMicError';
-    addNotes({ id: nextId(), role: 'bot', text: t(key) });
+    addNotes({ id: nextId(), role: 'bot', text: t(key), again: (to) => translate(to, key) });
   }
 
   // One press listens for one question; a second press or closing the window stops it.
@@ -293,12 +331,12 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     }
     const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Ctor) {
-      addNotes({ id: nextId(), role: 'bot', text: t('assistNoVoice') });
+      addNotes({ id: nextId(), role: 'bot', text: t('assistNoVoice'), again: (to) => translate(to, 'assistNoVoice') });
       return;
     }
     stopSpeech();
     const rec = new Ctor();
-    rec.lang = lang === 'uz' ? 'uz-UZ' : 'ru-RU';
+    rec.lang = lang === 'uz' ? 'uz-UZ' : lang === 'tg' ? 'tg-TJ' : 'ru-RU';
     rec.continuous = false;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -352,32 +390,34 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
 
     const pending = openDraftNote();
     if (pending?.draft) {
-      if (yesWords.test(text)) {
+      if (yesWords.test(text) || (lang === 'tg' && tajikYes(text))) {
         addNotes({ id: nextId(), role: 'user', text });
         await confirmDraft(pending);
         return;
       }
-      if (noWords.test(text)) {
+      if (noWords.test(text) || (lang === 'tg' && tajikNo(text))) {
         addNotes({ id: nextId(), role: 'user', text });
         cancelDraft(pending);
         return;
       }
       if (pending.draft.kind === 'sale' && pending.draft.credit === null) {
-        const norm = text.toLowerCase();
+        const pay = lang === 'tg' ? tajikPayment(text) : null;
+        const norm = pay === null ? text.toLowerCase() : pay ? 'долг' : 'оплатил';
+        const tipLang = draftVoice(pending.draft.lang, lang);
         if (creditWords.test(norm) && !paidWords.test(norm)) {
           addNotes({ id: nextId(), role: 'user', text });
           patchDraft(pending.id, { credit: true });
-          const tip = say(pending.draft.lang, 'saleCheck');
-          addNotes({ id: nextId(), role: 'bot', text: tip });
-          void speak(tip, pending.draft.lang);
+          const tip = say(tipLang, 'saleCheck');
+          addNotes({ id: nextId(), role: 'bot', text: tip, again: phrase('saleCheck') });
+          void speak(tip, tipLang);
           return;
         }
         if (paidWords.test(norm)) {
           addNotes({ id: nextId(), role: 'user', text });
           patchDraft(pending.id, { credit: false });
-          const tip = say(pending.draft.lang, 'saleCheck');
-          addNotes({ id: nextId(), role: 'bot', text: tip });
-          void speak(tip, pending.draft.lang);
+          const tip = say(tipLang, 'saleCheck');
+          addNotes({ id: nextId(), role: 'bot', text: tip, again: phrase('saleCheck') });
+          void speak(tip, tipLang);
           return;
         }
       }
@@ -386,7 +426,11 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     addNotes({ id: nextId(), role: 'user', text });
     setThinking(true);
     try {
-      const reply = await ask(ctx.current, text);
+      const asked = ctx.current;
+      let reply = await ask(asked, text);
+      const now = ctx.current.uiLang;
+      if (now !== asked.uiLang && (now === 'tg' || asked.uiLang === 'tg')) reply = await ask(asked, text, now);
+      const again: Again = async (to, live) => (await ask({ ...live, uiLang: asked.uiLang }, text, to)).text;
       const next = reply.draft
         ? {
           ...reply.draft,
@@ -396,7 +440,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
           lang: reply.lang,
         }
         : undefined;
-      addNotes({ id: nextId(), role: 'bot', text: reply.text, draft: next });
+      addNotes({ id: nextId(), role: 'bot', text: reply.text, draft: next, again });
       void speak(reply.text, reply.lang);
     } finally {
       setThinking(false);
@@ -434,6 +478,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
       }
     }
     patchDraft(note.id, { state: 'saving', error: undefined });
+    const replyLang = draftVoice(draft.lang, ctx.current.uiLang);
     try {
       if (draft.kind === 'sale') {
         const buyerId = await findOrCreateParty(key, current.buyers, draft.party, '', 'buyer');
@@ -447,15 +492,16 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
           notes: 'Ёрдамчи',
         });
         patchDraft(note.id, { state: 'done' });
-        const saved = say(draft.lang, 'saleSaved', {
+        const again = phrase('saleSaved', (to) => ({
           buyer: draft.party.trim(),
           name: String(product.name),
           bags: bags(draft.bags),
           sum: money(draft.bags * draft.priceBag),
-          pay: say(draft.lang, draft.credit ? 'credit' : 'paid'),
-        });
-        addNotes({ id: nextId(), role: 'bot', text: saved });
-        void speak(saved, draft.lang);
+          pay: say(to, draft.credit ? 'credit' : 'paid'),
+        }));
+        const saved = String(again(replyLang, ctx.current));
+        addNotes({ id: nextId(), role: 'bot', text: saved, again });
+        void speak(saved, replyLang);
       } else {
         const supplierId = await findOrCreateParty(key, current.suppliers, draft.party, '', 'supplier');
         await createReceipt(key, {
@@ -467,29 +513,32 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
           date: localDay(),
         });
         patchDraft(note.id, { state: 'done' });
-        const priceBit = draft.priceBag > 0
-          ? (draft.lang === 'uz' ? `, қопи ${money(draft.priceBag)} сўм` : `, ${money(draft.priceBag)} сум за мешок`)
-          : '';
-        const saved = say(draft.lang, 'receiptSaved', {
+        const price = money(draft.priceBag);
+        const priceBit = (to: Lang) => (draft.priceBag > 0
+          ? (to === 'tg' ? `, як халта ${price} сум` : to === 'uz' ? `, қопи ${price} сўм` : `, ${price} сум за мешок`)
+          : '');
+        const again = phrase('receiptSaved', (to) => ({
           supplier: draft.party.trim(),
           name: String(product.name),
           bags: bags(draft.bags),
-          price: priceBit,
-        });
-        addNotes({ id: nextId(), role: 'bot', text: saved });
-        void speak(saved, draft.lang);
+          price: priceBit(to),
+        }));
+        const saved = String(again(replyLang, ctx.current));
+        addNotes({ id: nextId(), role: 'bot', text: saved, again });
+        void speak(saved, replyLang);
       }
       await onChanged?.();
     } catch (err) {
       // Server messages are Russian; in Uzbek mode show only the Uzbek text.
-      patchDraft(note.id, { state: 'open', error: lang === 'uz' ? t('assistSaveFailed') : errorText(err, t('assistSaveFailed')) });
+      patchDraft(note.id, { state: 'open', error: lang === 'uz' ? t('assistSaveFailed') : lang === 'tg' ? tajikSaveError(err) : errorText(err, t('assistSaveFailed')) });
     }
   }
 
   function cancelDraft(note: Note) {
     const kind = note.draft?.kind ?? 'sale';
     patchDraft(note.id, { state: 'cancelled' });
-    addNotes({ id: nextId(), role: 'bot', text: say(note.draft?.lang ?? lang, kind === 'receipt' ? 'receiptCancelled' : 'saleCancelled') });
+    const key = kind === 'receipt' ? 'receiptCancelled' : 'saleCancelled';
+    addNotes({ id: nextId(), role: 'bot', text: say(draftVoice(note.draft?.lang ?? lang, lang), key), again: phrase(key) });
   }
 
   useEffect(() => {
@@ -500,8 +549,8 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
       setOpen(true);
       const hello = say(lang, 'welcome');
       setNotes([
-        { id: nextId(), role: 'bot', text: hello },
-        { id: nextId(), role: 'bot', text: hints(desk, lang, boss) },
+        { id: nextId(), role: 'bot', text: hello, again: phrase('welcome') },
+        { id: nextId(), role: 'bot', text: hints(desk, lang, boss), again: (to) => hints(desk, to, boss) },
       ]);
       void speak(hello, lang);
     }, still ? 0 : 1900);
@@ -514,15 +563,16 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     setThinking(true);
     try {
       const text = await teamReport(ctx.current, lang);
-      let status: string = t('assistReportSent');
+      let status: Key = 'assistReportSent';
       try {
         await deliverReport(token, text);
       } catch {
-        status = t('assistReportFailed');
+        status = 'assistReportFailed';
       }
-      addNotes({ id: nextId(), role: 'bot', text: `${text}\n\n${status}` });
+      const done = status;
+      addNotes({ id: nextId(), role: 'bot', text: `${text}\n\n${t(done)}`, again: async (to, live) => `${await teamReport(live, to)}\n\n${translate(to, done)}` });
     } catch {
-      addNotes({ id: nextId(), role: 'bot', text: t('assistReportFailed') });
+      addNotes({ id: nextId(), role: 'bot', text: t('assistReportFailed'), again: (to) => translate(to, 'assistReportFailed') });
     } finally {
       setThinking(false);
     }

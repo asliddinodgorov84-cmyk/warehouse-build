@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { get } from '../api';
 import type { Desk } from '../api';
 import { usePill } from '../pill';
+import { shownError } from '../tajik';
 
 export type PageProps = {
   desk: Desk;
@@ -104,7 +105,7 @@ export function useRemote<T = any>(token: string, path: string | null, fallback:
 }
 
 export function errorText(err: unknown, fallback: string) {
-  return err instanceof Error && err.message ? err.message : fallback;
+  return err instanceof Error && err.message ? shownError(err.message) : fallback;
 }
 
 export function Empty({ text }: { text: string }) {

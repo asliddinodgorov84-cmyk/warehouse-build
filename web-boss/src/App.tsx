@@ -23,6 +23,8 @@ import { PageProps, useToast } from './components/ui';
 import { prefersReducedMotion } from './motion';
 import { usePrefs } from './prefs';
 import type { Key } from './i18n';
+import { shownError, tajikAccount } from './tajik';
+import { syncPushLang } from './pushLang';
 
 type Page = 'overview' | 'stock' | 'receipts' | 'sales' | 'debts' | 'reports' | 'writeoffs' | 'inventory' | 'clients' | 'loaders';
 
@@ -128,7 +130,7 @@ export default function App() {
         setDesk(null);
         return;
       }
-      setError(message || t('error'));
+      setError(shownError(message) || t('error'));
     } finally {
       setBusy(false);
     }
@@ -137,6 +139,10 @@ export default function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (token && boss) void syncPushLang(token);
+  }, [token, boss, lang]);
 
   async function onLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -203,8 +209,9 @@ export default function App() {
   }
 
   const current = visiblePages.find((item) => item.id === page) ?? visiblePages[0];
+  const name = lang === 'tg' ? tajikAccount(user.full_name) : user.full_name;
   const props: PageProps & { name: string; reportDay?: string } = {
-    desk: desk as Desk, token, boss, onChanged: refresh, toast, name: user.full_name, reportDay,
+    desk: desk as Desk, token, boss, onChanged: refresh, toast, name, reportDay,
   };
 
   return (
@@ -217,7 +224,7 @@ export default function App() {
           <div className="brand-mark">
             <Logo size={30} />
             <b>{t('brand')}</b>
-            <span>{[user.full_name, boss ? t('roleBoss') : t('roleSeller')].filter((v, i, all) => all.indexOf(v) === i).join(' · ')}{busy ? ` · ${t('updating')}` : ''}</span>
+            <span>{[name, boss ? t('roleBoss') : t('roleSeller')].filter((v, i, all) => all.indexOf(v) === i).join(' · ')}{busy ? ` · ${t('updating')}` : ''}</span>
           </div>
           <div className="top-actions">
             <InstallButton compact />

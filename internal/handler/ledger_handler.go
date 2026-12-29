@@ -36,6 +36,7 @@ func (h *Handler) ledgerRoutes(r chi.Router) {
 	r.Post("/notices/{id}/seen", h.seeNotice)
 	r.Get("/settings", h.getSettings)
 	r.Put("/settings", h.putSettings)
+	r.Post("/push-lang", h.setPushLang)
 	r.Get("/tts", h.speech)
 	r.Get("/assistant/gemini", h.geminiStatus)
 	r.Post("/assistant/gemini", h.geminiPing)

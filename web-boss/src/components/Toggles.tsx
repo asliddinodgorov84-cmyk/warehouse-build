@@ -9,6 +9,7 @@ export function Toggles() {
       <div className="seg" role="group" aria-label={t('language')} ref={seg}>
         <button type="button" className={lang === 'ru' ? 'on' : ''} aria-pressed={lang === 'ru'} onClick={() => setLang('ru')}>Рус</button>
         <button type="button" className={lang === 'uz' ? 'on' : ''} aria-pressed={lang === 'uz'} onClick={() => setLang('uz')}>Ўзб</button>
+        <button type="button" className={lang === 'tg' ? 'on' : ''} aria-pressed={lang === 'tg'} title="Тоҷикӣ" lang="tg" onClick={() => setLang('tg')}>Тоҷ</button>
       </div>
       <button
         type="button"

@@ -1,4 +1,6 @@
-export type Lang = 'ru' | 'uz';
+import { tg } from './tajik';
+
+export type Lang = 'ru' | 'uz' | 'tg';
 
 const ru = {
   brand: 'Склад',
@@ -494,10 +496,12 @@ const uz: Record<Key, string> = {
   installOpen: 'Сайтни очиш',
 };
 
-const dict: Record<Lang, Record<Key, string>> = { ru, uz };
+const dict: Record<Lang, Partial<Record<Key, string>>> = { ru, uz, tg };
+
+export const allKeys = Object.keys(ru) as Key[];
 
 export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>) {
-  let text = dict[lang][key] ?? dict.ru[key] ?? key;
+  let text = dict[lang]?.[key] ?? dict.ru[key] ?? key;
   if (vars) {
     for (const [name, value] of Object.entries(vars)) text = text.split(`{${name}}`).join(String(value));
   }

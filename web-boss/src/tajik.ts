@@ -1,0 +1,326 @@
+import type { Key } from './i18n';
+
+/** Tajik (Cyrillic) interface. A missing key falls back to Russian. */
+export const tg: Partial<Record<Key, string>> = {
+  brand: 'Анбор',
+  brandSub: 'Анбори семент',
+  login: 'Логин',
+  password: 'Рамз',
+  signIn: 'Ворид шудан',
+  signingIn: 'Интизор шавед…',
+  signInTitle: 'Воридшавӣ ба система',
+  signInHint: 'Бақия, фурӯш, насия ва ҳисобот.',
+  loginFailed: 'Логин ё рамз нодуруст аст',
+  logout: 'Хуруҷ',
+  loading: 'Анбор бор мешавад…',
+  updating: 'Навсозӣ…',
+  refresh: 'Нав кардан',
+  roleBoss: 'Роҳбар',
+  roleSeller: 'Фурӯшанда',
+  themeLight: 'Равшан',
+  themeDark: 'Торик',
+  language: 'Забон',
+  theme: 'Мавзӯъ',
+  skipIntro: 'Гузаштан аз муқаддима',
+  menu: 'Меню',
+
+  navOverview: 'Шарҳ',
+  navStock: 'Бақия',
+  navReceipts: 'Воридот',
+  navSales: 'Фурӯш',
+  navDebts: 'Насия',
+  navReports: 'Ҳисобот',
+  navWriteoffs: 'Соқит кардан',
+  navInventory: 'Санҷиши анбор',
+  navClients: 'Мизоҷон',
+  navLoaders: 'Боркашон',
+
+  hello: 'Ассалому алайкум, {name}',
+  today: 'Имрӯз',
+  cashToday: 'Хазинаи имрӯз',
+  cashHint: 'фурӯши пардохтшуда: {n}',
+  cashNone: 'имрӯз пардохт нест',
+  stockTotal: 'Бақияи семент',
+  stockHint: 'маркаҳо: {n}',
+  stockNone: 'маълумоти бақия нест',
+  debtsTotal: 'Насияи мизоҷон',
+  debtsHint: 'кушода: {n}, дер: {late}',
+  debtsNone: 'насияи кушода нест',
+  weekChart: 'Фурӯш дар 7 рӯз, халта',
+  soldToday: 'Имрӯз фурӯхта шуд',
+  noSalesToday: 'Имрӯз фурӯш нест',
+  overdue: 'Дер шудааст',
+  noOverdue: 'Насияи дершуда нест',
+  lowStockTitle: 'Бақия аз ҳадди ақал кам аст',
+
+  brandCol: 'Марка',
+  bags: 'халта',
+  bagsLong: 'Халта',
+  tons: 'т',
+  tonsLong: 'Тонна',
+  minimum: 'Ҳадди ақал',
+  status: 'Ҳолат',
+  low: 'Кам',
+  ok: 'Кофӣ',
+  bagWeight: 'Вазни халта, кг',
+  addBrand: 'Иловаи марка',
+  brandName: 'Номи марка, масалан М400',
+  minBags: 'Ҳадди ақал, халта',
+  save: 'Сабт кардан',
+  cancel: 'Бекор',
+  saved: 'Сабт шуд',
+  avgCost: 'Нархи миёнаи хариди халта',
+  stockValue: 'Арзиши бақия',
+  noBrands: 'Ҳоло марка нест. Маркаи аввалро илова кунед.',
+
+  newReceipt: 'Воридоти нав',
+  supplier: 'Таъминкунанда',
+  supplierNew: 'Таъминкунандаи нав — номашро нависед',
+  pickSupplier: 'Таъминкунандаро интихоб кунед',
+  qty: 'Миқдор',
+  unit: 'Воҳид',
+  pricePerBag: 'Нархи як халта',
+  pricePerTon: 'Нархи як тонна',
+  priceBuyBag: 'Нархи хариди як халта',
+  date: 'Сана',
+  notes: 'Эзоҳ',
+  total: 'Маблағ',
+  receiptsList: 'Воридоти охирин',
+  noReceipts: 'Ҳоло воридот нест',
+  pickBrand: 'Маркаро интихоб кунед',
+
+  newSale: 'Фурӯши нав',
+  buyer: 'Харидор',
+  buyerNew: 'Харидори нав — номашро нависед',
+  pickBuyer: 'Харидорро интихоб кунед',
+  phone: 'Телефон',
+  payment: 'Пардохт',
+  paid: 'Пардохт шуд',
+  credit: 'Насия',
+  promised: 'Ваъда дод баргардонад',
+  salesList: 'Фурӯшҳои охирин',
+  noSales: 'Ҳоло фурӯш нест',
+  inStock: 'Дар анбор: {n}',
+  notEnough: 'Дар анбор кам аст',
+  required: 'Ҳамаи майдонҳоро пур кунед',
+
+  debtsTitle: 'Насияи мизоҷон',
+  debtLeft: 'Бақия',
+  debtTaken: 'Гирифт',
+  due: 'Мӯҳлат',
+  noDue: 'мӯҳлат нест',
+  payDebt: 'Пардохт',
+  payAmount: 'Маблағи пардохт',
+  payReason: 'Эзоҳ ба пардохт',
+  noDebts: 'Насияи кушода нест',
+  oldDebt: 'қарзи кӯҳна',
+  daysLate: '{n} рӯз дер',
+  whoOwes: 'Кӣ чанд қарз дорад',
+  changeDue: 'Мӯҳлат',
+  method: 'Тарзи пардохт',
+  cash: 'Нақд',
+  card: 'Корт',
+  transfer: 'Интиқол',
+  payDefaultReason: 'Пардохти насия',
+  dueDefaultReason: 'Мизоҷ ваъда дод дертар баргардонад',
+  margin: 'Фоизи илова',
+  perBag: 'барои як халта',
+  noReport: 'Дар ин давра фурӯш нест',
+
+  reportsTitle: 'Ҳисобот',
+  day: 'Рӯз',
+  month: 'Моҳ',
+  revenue: 'Даромад',
+  cost: 'Арзиши аслӣ',
+  profit: 'Фоида',
+  soldQty: 'Фурӯхта шуд',
+  paidPart: 'Пардохт шуд',
+  creditPart: 'Насия',
+  writtenOff: 'Соқит шуд',
+  profitByBrand: 'Фоида аз рӯи марка',
+  salesCount: 'Шумораи фурӯш',
+  noCostWarn: 'Нархи харид нест — фоидаи ин марка ҳисоб нашуд',
+  costNote: 'Арзиши аслӣ = нархи миёнаи хариди марка × фурӯхташуда.',
+
+  writeoffsTitle: 'Соқит кардани мол',
+  newWriteoff: 'Соқит кардани мол аз ҳисоб',
+  reason: 'Сабаб',
+  reasonTorn: 'Дарид',
+  reasonWet: 'Нам кашид',
+  reasonHard: 'Сахт шуд',
+  reasonOther: 'Дигар',
+  reasonText: 'Сабабро нависед',
+  writeoffsList: 'Молҳои соқитшуда',
+  noWriteoffs: 'Ҳоло чизе соқит нашудааст',
+
+  inventoryTitle: 'Санҷиши анбор',
+  inventoryHint: 'Халтаҳои анборро шуморед ва миқдори воқеиро нависед. Система фарқро аз ҳисоб нишон медиҳад.',
+  bookQty: 'Аз рӯи ҳисоб',
+  actualQty: 'Воқеан',
+  diff: 'Фарқ',
+  checkDiff: 'Сабти шумор',
+  applyDiff: 'Ҳисобро ислоҳ кардан',
+  applied: 'ҳисоб ислоҳ шуд',
+  noDiff: 'фарқ нест',
+  inventoryList: 'Санҷишҳои охирин',
+  noInventory: 'Ҳоло санҷиш нест',
+
+  clientsTitle: 'Мизоҷон',
+  search: 'Ҷустуҷӯ',
+  clientCard: 'Корти мизоҷ',
+  purchases: 'Харидҳо',
+  debtsHistory: 'Насия',
+  payments: 'Пардохтҳо',
+  totalBought: 'Ҳамагӣ харид',
+  totalDebt: 'Насия ҳоло',
+  back: 'Бозгашт',
+  noClients: 'Ҳоло мизоҷ нест',
+  noHistory: 'Ҳоло таърих нест',
+
+  alertsTitle: 'Огоҳиномаҳо',
+  alertLow: '{name}: {left} монд, ҳадди ақал {min}',
+  noAlerts: 'Огоҳиномаи нав нест',
+  markSeen: 'Хонда шуд',
+  dailyReportTitle: 'Ҳисоботи рӯз',
+  openDayReport: 'Кушодани ҳисобот',
+  settingsTitle: 'Танзимот',
+  settingsDailyHint: 'Ҳар рӯз дар ҳамин вақт ҷамъбасти рӯз меояд: фурӯш, хазина ва қарздорон.',
+  settingsDailyTime: 'Вақти ҳисоботи рӯз',
+  settingsDailyTz: 'Минтақаи вақт: {tz} (Душанбе)',
+  settingsSaved: 'Танзимот сабт шуд',
+
+  loadersTitle: 'Боркашон',
+  loadersMonth: 'Кор дар ҳамин моҳ',
+  personName: 'Ном',
+  hours: 'Соат',
+  noLoaders: 'Боркаши фаъол нест',
+  shifts: 'баст',
+  earned: 'Музди кор',
+
+  reasonPrompt: 'Сабабро нависед (ками 3 аломат)',
+  error: 'Хато',
+  sum: 'сум',
+  confirm: 'Тасдиқ',
+
+  assistName: 'Ёрдамчӣ',
+  assistClose: 'Пӯшидан',
+  assistAsk: 'Пурсед ё фурӯш / воридот нависед',
+  assistSend: 'Фиристодан',
+  assistVoice: 'Микрофон',
+  assistListening: 'Гӯш мекунам…',
+  assistMicStart: 'Фаъол кардани микрофон',
+  assistMicStop: 'Хомӯш кардани микрофон',
+  assistMicDenied: 'Ба микрофон дастрасӣ нест. Дар танзимоти браузер иҷозат диҳед.',
+  assistMicLang: 'Браузер гуфтори тоҷикиро намешиносад. Саволро нависед.',
+  assistNoSpeech: 'Чизе нашунидам. Микрофонро пахш кунед ва боз гӯед.',
+  assistMicError: 'Микрофон кор накард. Саволро нависед.',
+  assistSaveFailed: 'Сабт нашуд, боз кӯшиш кунед.',
+  voiceOff: 'Овоз хомӯш',
+  voiceOn: 'Овоз фаъол',
+  assistReport: 'Фиристодани ҳисобот ба гурӯҳ',
+  assistReportSent: 'Ҳисобот фиристода шуд.',
+  assistReportFailed: 'Ҳисобот фиристода нашуд.',
+  assistNoVoice: 'Вуруди овозӣ дар Chrome ва Edge кор мекунад. Саволро навиштан мумкин аст.',
+  assistSaleTitle: 'Фурӯшро сабт кунам?',
+  assistReceiptTitle: 'Воридотро сабт кунам?',
+  assistNewParty: 'Нав аст — баъди тасдиқ сохта мешавад',
+  assistPickPay: 'Интихоб кунед: пардохт шуд ё насия',
+  tapToday: 'Ҳисоботи имрӯз',
+  tapStock: 'Бақия',
+  tapSales: 'Фурӯши имрӯз',
+  tapDebts: 'Насия',
+  tapReport: 'Ҳисоботи моҳ',
+  tapLoaders: 'Боркашон',
+  tapHints: 'Маслиҳат',
+  installApp: 'Насби барнома',
+  installIosHint: '«Мубодила», баъд «Ба экрани асосӣ»-ро пахш кунед.',
+  installClose: 'Фаҳмо',
+  installTitle: '«Анбор»-ро ба телефон насб кунед',
+  installLead: 'Камераи телефонро ба рамз нигаронед. Сайт кушода мешавад ва онро чун барнома ба экрани асосӣ гузоштан мумкин аст.',
+  installLink: 'Пайванди сайт',
+  installCopy: 'Нусхаи пайванд',
+  installCopied: 'Пайванд нусха шуд',
+  installAndroid: 'Android',
+  installAndroidSteps: 'Пайвандро дар Chrome кушоед ва «Насби барнома»-ро пахш кунед. Агар тугма набошад: меню ⋮ → «Илова ба экрани асосӣ».',
+  installIphone: 'iPhone',
+  installIphoneSteps: 'Пайвандро дар Safari кушоед, «Мубодила», баъд «Ба экрани асосӣ»-ро пахш кунед.',
+  installOpen: 'Кушодани сайт',
+};
+
+/** The choice saved by prefs.tsx, for code that runs outside React hooks. */
+export function tajikChosen() {
+  try {
+    return localStorage.getItem('wh_lang') === 'tg';
+  } catch {
+    return false;
+  }
+}
+
+type Rule = [RegExp, string];
+
+const errorRules: Rule[] = [
+  [/^нужен вход$|^unauthorized$/i, 'Ба система ворид шавед'],
+  [/^нет доступа$|^forbidden$/i, 'Дастрасӣ нест'],
+  [/^укажите причину/, 'Сабаби ислоҳ ё нест карданро нависед (ками 3 аломат)'],
+  [/^недостаточно остатка: (?:есть )?(-?[\d.]+) т$/, 'Бақия кам аст: $1 т ҳаст'],
+  [/^недостаточно остатка|^not enough stock/, 'Бақия кам аст'],
+  [/^время в формате/, 'Вақтро дар шакли СС:ДД нависед'],
+  [/^invalid username or password$/, 'Логин ё рамз нодуруст аст'],
+  [/^payment exceeds debt amount$/, 'Пардохт аз маблағи насия зиёд аст'],
+  [/^debt is already closed/, 'Ин насия аллакай пӯшида ё соқит шудааст'],
+  [/due_at is required/, 'Мӯҳлати баргардониданро нишон диҳед'],
+  [/due_at (?:format|must)/, 'Мӯҳлат нодуруст аст'],
+  [/(?:doc_date|work_date) format|^(?:doc_date|from|to) must be/, 'Сана нодуруст аст'],
+  [/reason \(3\+ characters\)/, 'Марка, миқдор ва сабабро (ками 3 аломат) нишон диҳед'],
+  [/^(?:name, bag_kg|min_bags|product_id and actual_ton)/, 'Майдонҳоро дуруст пур кунед'],
+  [/^invalid brand$/, 'Марка нодуруст аст'],
+  [/^(?:bad json|invalid request body|validation failed|invalid (?:id|buyer_id|product_id|loader id)|bad request)$|validation for/i, 'Маълумот нодуруст аст'],
+  [/duplicate key|unique constraint/i, 'Чунин сабт аллакай ҳаст'],
+  [/not found$/i, 'Сабт ёфт нашуд'],
+  [/^(?:service unavailable|bad gateway)$/i, 'Сервер ҳоло дастрас нест'],
+  [/^request timeout$|timeout|gateway/i, 'Сервер сари вақт ҷавоб надод'],
+  [/^internal server error$|^SQLSTATE|ERROR:/i, 'Хатои сервер'],
+    [/failed to fetch|load failed|networkerror|network request failed/i, 'Бо сервер алоқа нест'],
+  [/^слишком длинный текст$|^text is required/, 'Матн хеле дароз ё холӣ аст'],
+  [/^report was not delivered$/, 'Ҳисобот фиристода нашуд'],
+];
+
+/** Server and browser errors in Tajik; an unknown message stays as it came. */
+export function tajikError(message: string) {
+  const text = message.trim();
+  for (const [rule, out] of errorRules) if (rule.test(text)) return out.includes('$') ? text.replace(rule, out) : out;
+  return message;
+}
+
+/** Error text for the current interface language. */
+export function shownError(message: string) {
+  return tajikChosen() ? tajikError(message) : message;
+}
+
+/** Built-in account names; a person's own name is kept. */
+export function tajikAccount(name: string) {
+  if (name === 'Руководитель') return tg.roleBoss!;
+  if (name === 'Продавец') return tg.roleSeller!;
+  return name;
+}
+
+// Same wording as internal/service/push_tajik.go.
+const noticeRules: Rule[] = [
+  [/^Отчёт за день$/, 'Ҳисоботи рӯз'],
+  [/^Отчёт за (.+)\.$/, 'Ҳисобот барои $1.'],
+  [/^Сегодня продаж не было\.$/, 'Имрӯз фурӯш набуд.'],
+  [/^Продано (.+) мешк\. на (.+) сум \((\d+) продаж\)\.$/, '$1 халта ба $2 сум фурӯхта шуд ($3 фурӯш).'],
+  [/^В кассе (.+) сум\.$/, 'Дар хазина $1 сум.'],
+  [/^В долг сегодня (.+) сум\.$/, 'Имрӯз ба насия $1 сум.'],
+  [/^Открытых должников нет\.$/, 'Қарздор нест.'],
+  [/^Кто остался должен:$/, 'Қарздорон:'],
+  [/^… и ещё (\d+)\.$/, '… ва боз $1.'],
+];
+
+/** A notice the server stored in Russian, shown in Tajik line by line. */
+export function tajikNotice(text: string) {
+  return text.split('\n').map((line) => {
+    const rule = noticeRules.find(([pattern]) => pattern.test(line));
+    return rule ? line.replace(rule[0], rule[1]) : line;
+  }).join('\n');
+}

@@ -4,6 +4,7 @@ import { withoutScenario } from './scenarioFilter';
 import { bags, bagsPerTon, dayKey, localDay, money } from './pages/format';
 import { lastPriceTon } from './pages/Sales';
 import { debtLeft } from './pages/Overview';
+import { TajikInput, readTajik, tajikPhrases } from './assistantTajik';
 
 // Ёрдамчи answers only from warehouse data and never writes anything itself.
 // A sale or receipt from text comes back as a draft; the person confirms it in the chat.
@@ -57,6 +58,7 @@ const ruWords = /(^|[\s,.!?])(сколько|какой|какие|продал|
 
 /** Language of the question; Uzbek answers are always in Cyrillic. */
 export function language(question: string, fallback: Lang): Lang {
+  if (fallback === 'tg') return 'tg';
   const raw = question.toLowerCase();
   if (/[ўқғҳ]/.test(raw)) return 'uz';
   const latin = raw.replace(/[^a-z]/g, '').length;
@@ -234,10 +236,14 @@ const phrases = {
   },
 } as const;
 
-type Phrase = keyof typeof phrases.ru;
+export type Phrase = keyof typeof phrases.ru;
+type Vars = Record<string, string | number>;
 
-export function say(lang: Lang, key: Phrase, vars: Record<string, string | number> = {}) {
-  return phrases[lang][key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''));
+const spoken: Record<Lang, Partial<Record<Phrase, string>>> = { ...phrases, tg: tajikPhrases };
+
+export function say(lang: Lang, key: Phrase, vars: Vars = {}) {
+  const phrase: string = spoken[lang]?.[key] ?? phrases.ru[key];
+  return phrase.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''));
 }
 
 // ---------- data helpers ----------
@@ -283,7 +289,7 @@ function stem(word: string) {
 }
 
 function partyIn(rows: Row[], text: string): Row | undefined {
-  const words = text.split(/[^a-zа-яўқғҳ0-9]+/i).filter(Boolean);
+  const words = text.split(/[^a-zа-яўқғҳӣӯҷ0-9]+/i).filter(Boolean);
   let best: { row: Row; size: number } | undefined;
   for (const row of rows) {
     const parts = String(row.name || '').split(/\s+/).filter((part) => part.length >= 3 && !/^(ип|ооо|чп|мчж|хк|ytt|mchj)$/i.test(part));
@@ -348,7 +354,7 @@ function similarBrands(all: Brand[], text: string, noise: Set<string>): Brand[] 
   for (const brand of all) {
     const name = normalize(brand.name);
     let dist = 99;
-    for (const word of text.split(/[^a-zа-яўқғҳ0-9]+/i).filter(Boolean)) {
+    for (const word of text.split(/[^a-zа-яўқғҳӣӯҷ0-9]+/i).filter(Boolean)) {
       if (noise.has(word) || wordValue(word) !== undefined || multipliers[word]) continue;
       if (word.length < 3 && !/\d/.test(word)) continue;
       dist = Math.min(dist, editDistance(word, name), ...name.split(/[\s\-–/]+/).map((part) => editDistance(word, part)));
@@ -396,6 +402,7 @@ function shortDue(value: unknown, lang: Lang) {
   const date = new Date(String(value || ''));
   if (Number.isNaN(date.getTime())) return '—';
   const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  if (lang === 'tg') return `${dayText(date, lang)}, соати ${time}`;
   return lang === 'uz' ? `${dayText(date, lang)}, соат ${time}` : `${dayText(date, lang)} ${time}`;
 }
 
@@ -493,8 +500,11 @@ function cleanPartyWord(word: string, lang: Lang) {
   return name;
 }
 
-function guessPartyName(text: string, lang: Lang, skip: Set<string>, noise: Set<string>) {
-  const after = text.match(/(?:^|\s)(?:от|из|от\s+поставщика|дан)\s+([а-яўқғҳa-z0-9-]+)/i);
+const tajikInput = (desk: Desk | null, question: string) => readTajik(question, desk, normalize);
+
+function guessPartyName(text: string, lang: Lang, skip: Set<string>, noise: Set<string>, tajik?: TajikInput) {
+  if (tajik?.tajik) return tajik.party;
+  const after = text.match(/(?:^|\s)(?:от|из|от\s+поставщика|дан)\s+([а-яўқғҳӣӯҷa-z0-9-]+)/i);
   if (after) {
     const raw = normalize(after[1]);
     if (!noise.has(raw) && !skip.has(raw) && raw.length >= 3) {
@@ -502,7 +512,7 @@ function guessPartyName(text: string, lang: Lang, skip: Set<string>, noise: Set<
       return name ? name[0].toUpperCase() + name.slice(1) : '';
     }
   }
-  const words = text.split(/[^а-яўқғҳa-z0-9-]+/i).filter(Boolean);
+  const words = text.split(/[^а-яўқғҳӣӯҷa-z0-9-]+/i).filter(Boolean);
   for (const word of words) {
     if (noise.has(word) || skip.has(word) || /\d/.test(word) || wordValue(word) !== undefined || multipliers[word] || word.length < 3) continue;
     const name = cleanPartyWord(word, lang);
@@ -583,7 +593,9 @@ function finishDraft(
 }
 
 export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
-  const text = normalize(question);
+  const tajik = lang === 'tg' ? tajikInput(desk, question) : undefined;
+  if (tajik) lang = tajik.tajik ? 'tg' : language(question, 'ru');
+  const text = tajik ? tajik.text : normalize(question);
   if (!saleVerb.test(text) || askWords.test(text)) return null;
   const brandOr = resolveBrand(desk, text, saleNoise);
   if (brandOr === 'empty') return 'noBrand';
@@ -603,7 +615,7 @@ export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
   let party = known ? String(known.name) : '';
   let partyKnown = Boolean(known);
   if (!known) {
-    const guessed = guessPartyName(rest, lang, brandTokens, saleNoise);
+    const guessed = guessPartyName(rest, lang, brandTokens, saleNoise, tajik);
     if (!guessed) return 'askParty';
     const similar = similarParties(desk.buyers, guessed);
     if (similar.length > 1) return 'ambiguousParty';
@@ -623,7 +635,9 @@ export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
 }
 
 export function parseReceipt(desk: Desk, question: string, lang: Lang): ParseOut {
-  const text = normalize(question);
+  const tajik = lang === 'tg' ? tajikInput(desk, question) : undefined;
+  if (tajik) lang = tajik.tajik ? 'tg' : language(question, 'ru');
+  const text = tajik ? tajik.text : normalize(question);
   if (!receiptVerb.test(text) || askWords.test(text)) return null;
   // Pure history questions like «последний кирим» stay on the Q&A path.
   if (/последн|охирги|недавн|сўнгги|список|рўйхат/.test(text) && !(firstNumber(text) || /(\d+(?:[.,]\d+)?)\s*(?:тонн|т|мешк|қоп|коп)/.test(text))) {
@@ -647,7 +661,7 @@ export function parseReceipt(desk: Desk, question: string, lang: Lang): ParseOut
   let party = known ? String(known.name) : '';
   let partyKnown = Boolean(known);
   if (!known) {
-    const guessed = guessPartyName(rest, lang, brandTokens, receiptNoise);
+    const guessed = guessPartyName(rest, lang, brandTokens, receiptNoise, tajik);
     if (!guessed) return 'askParty';
     const similar = similarParties(desk.suppliers, guessed);
     if (similar.length > 1) return 'ambiguousParty';
@@ -681,13 +695,14 @@ function failReply(lang: Lang, kind: 'sale' | 'receipt', fail: ParseFail, desk: 
   if (fail === 'noQty') return { text: say(lang, kind === 'sale' ? 'saleNoQty' : 'receiptNoQty'), lang };
   if (fail === 'noBrand') return { text: say(lang, 'saleNoBrand'), lang };
   if (fail === 'askBrand') {
-    const fuzzy = similarBrands(brands(desk), normalize(question), kind === 'sale' ? saleNoise : receiptNoise);
+    const fuzzy = similarBrands(brands(desk), lang === 'tg' ? tajikInput(desk, question).text : normalize(question), kind === 'sale' ? saleNoise : receiptNoise);
     const list = fuzzy.length ? brandNames(fuzzy) : names;
     return { text: say(lang, kind === 'sale' ? 'saleAskBrand' : 'receiptAskBrand', { names: list }), lang };
   }
   if (fail === 'ambiguousParty') {
-    const text = normalize(question);
-    const guessed = guessPartyName(text, lang, new Set(), kind === 'sale' ? saleNoise : receiptNoise);
+    const tajik = lang === 'tg' ? tajikInput(desk, question) : undefined;
+    const text = tajik ? tajik.text : normalize(question);
+    const guessed = guessPartyName(text, tajik && !tajik.tajik ? language(question, 'ru') : lang, new Set(), kind === 'sale' ? saleNoise : receiptNoise, tajik);
     const rows = similarParties(kind === 'sale' ? desk.buyers : desk.suppliers, guessed);
     return {
       text: say(lang, kind === 'sale' ? 'saleAmbiguousParty' : 'receiptAmbiguousParty', {
@@ -920,12 +935,12 @@ const intents = {
 export type Intent = 'greet' | 'help' | 'sale' | 'receiptWrite' | 'hints' | 'debts' | 'receipts' | 'report' | 'loaders' | 'sales' | 'stock' | 'offTopic';
 
 /** What the question is about. A typed sale or receipt write wins over every question topic. */
-export function intentOf(desk: Desk | null, question: string): Intent {
-  const text = normalize(question);
+export function intentOf(desk: Desk | null, question: string, lang: Lang = 'ru'): Intent {
+  const text = lang === 'tg' ? tajikInput(desk, question).text : normalize(question);
   if (intents.greet.test(text)) return 'greet';
   if (intents.help.test(text)) return 'help';
-  if (desk && parseSale(desk, question, 'ru') !== null) return 'sale';
-  if (desk && parseReceipt(desk, question, 'ru') !== null) return 'receiptWrite';
+  if (desk && parseSale(desk, question, lang) !== null) return 'sale';
+  if (desk && parseReceipt(desk, question, lang) !== null) return 'receiptWrite';
   for (const name of ['hints', 'debts', 'receipts', 'report', 'loaders', 'sales', 'stock'] as const) {
     if (intents[name].test(text)) return name;
   }
@@ -933,11 +948,12 @@ export function intentOf(desk: Desk | null, question: string): Intent {
 }
 
 /** Answer one question. Everything comes from the loaded desk or a fresh API call; nothing is written. */
-export async function ask(ctx: AskContext, question: string): Promise<Reply> {
-  const lang = language(question, ctx.uiLang);
-  const text = normalize(question);
+export async function ask(ctx: AskContext, question: string, forced?: Lang): Promise<Reply> {
+  const lang = forced ?? language(question, ctx.uiLang);
+  const read: Lang = ctx.uiLang === 'tg' ? 'tg' : 'ru';
+  const text = read === 'tg' ? tajikInput(ctx.desk, question).text : normalize(question);
   const reply = (body: string, draft?: LedgerDraft): Reply => ({ text: body, lang, draft });
-  const intent = intentOf(ctx.desk, question);
+  const intent = intentOf(ctx.desk, question, read);
   if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'welcome')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'welcome'));
   if (intent === 'help') return reply(say(lang, 'help'));
   if (intent === 'offTopic') return reply(say(lang, 'offTopic'));
@@ -946,17 +962,17 @@ export async function ask(ctx: AskContext, question: string): Promise<Reply> {
   const desk = ctx.desk;
 
   if (intent === 'sale') {
-    const sale = parseSale(desk, question, lang);
+    const sale = parseSale(desk, question, read === 'tg' ? 'tg' : lang);
     if (sale === null) return reply(say(lang, 'offTopic'));
-    if (typeof sale === 'string') return failReply(lang, 'sale', sale, desk, question);
+    if (typeof sale === 'string') return failReply(lang, 'sale', sale, desk, read === 'tg' && lang !== 'tg' ? tajikInput(desk, question).text : question);
     return draftReply(lang, 'sale', sale);
   }
 
   if (intent === 'receiptWrite') {
     if (!ctx.boss) return reply(say(lang, 'bossOnly'));
-    const receipt = parseReceipt(desk, question, lang);
+    const receipt = parseReceipt(desk, question, read === 'tg' ? 'tg' : lang);
     if (receipt === null) return reply(await receiptsAnswer(ctx, lang));
-    if (typeof receipt === 'string') return failReply(lang, 'receipt', receipt, desk, question);
+    if (typeof receipt === 'string') return failReply(lang, 'receipt', receipt, desk, read === 'tg' && lang !== 'tg' ? tajikInput(desk, question).text : question);
     return draftReply(lang, 'receipt', receipt);
   }
 

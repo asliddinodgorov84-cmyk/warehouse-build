@@ -877,6 +877,37 @@ tr.low td:first-child { font-weight: 700; }
   .assist form { grid-template-columns: 1fr 1fr; }
   .assist form input { grid-column: 1 / -1; }
 }
+/* Room for the third language on phones. */
+@media (max-width: 640px) {
+  .topbar { flex-wrap: wrap; gap: 8px 4px; padding-left: 10px; padding-right: 10px; }
+  .brand-mark { gap: 6px; }
+  .brand-mark > svg { flex: none; }
+  .top-actions { flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; }
+  .top-actions .icon-btn { width: 36px; height: 36px; }
+  .top-actions > .btn.sm { padding: 0 8px; font-size: 13px; }
+  .toggles { gap: 4px; }
+  .toggles .seg { padding: 2px; gap: 0; }
+  .toggles .seg button { padding: 0 6px; min-height: 30px; font-size: 13px; }
+  .login-top { flex-wrap: wrap; }
+}
+@media (max-width: 440px) {
+  .brand-mark b { display: none; }
+}
+@media (max-width: 480px) {
+  .topbar:has(.install) .brand-mark b { display: none; }
+}
+@media (max-width: 410px) {
+  .topbar:has(.install) .brand-mark { display: none; }
+  .top-actions:has(.install), .top-actions:has(.install) .toggles { gap: 3px; }
+  .top-actions:has(.install) .icon-btn { width: 34px; }
+  .top-actions:has(.install) > .btn.sm { padding: 0 6px; }
+  .top-actions:has(.install) .seg button { padding: 0 5px; }
+}
+@media (max-width: 355px) {
+  .brand-mark { display: none; }
+  .top-actions > .btn.sm { padding: 0 5px; }
+  .toggles .seg button { padding: 0 4px; }
+}
 @keyframes dock-in-narrow { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 
 /* ---------- Glass ----------
