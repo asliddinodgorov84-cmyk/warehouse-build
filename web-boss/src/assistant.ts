@@ -5,6 +5,7 @@ import { bags, bagsPerTon, dayKey, localDay, money } from './pages/format';
 import { lastPriceTon } from './pages/Sales';
 import { debtLeft } from './pages/Overview';
 import { TajikInput, readTajik, tajikPhrases } from './assistantTajik';
+import { makerMarks, makerName, makerOf, makersIn, markMakers } from './cementMakers';
 
 // Ёрдамчи answers only from warehouse data and never writes anything itself.
 // A sale or receipt from text comes back as a draft; the person confirms it in the chat.
@@ -59,7 +60,8 @@ const ruWords = /(^|[\s,.!?])(сколько|какой|какие|продал|
 /** Language of the question; Uzbek answers are always in Cyrillic. */
 export function language(question: string, fallback: Lang): Lang {
   if (fallback === 'tg') return 'tg';
-  const raw = question.toLowerCase();
+  // A cement maker's name («Huaxin», «Моҳир») says nothing about the language.
+  const raw = question.toLowerCase().replace(/[a-zа-яёўқғҳӣӯҷ]+/g, (word) => (makerOf(normalize(word)) ? ' ' : word));
   if (/[ўқғҳ]/.test(raw)) return 'uz';
   const latin = raw.replace(/[^a-z]/g, '').length;
   const cyr = raw.replace(/[^а-яё]/g, '').length;
@@ -135,6 +137,7 @@ const phrases = {
     saleCheck: 'Проверьте продажу и нажмите «Подтвердить» или скажите «да». Без подтверждения ничего не записывается.',
     saleNoQty: 'Не понял количество. Напишите, например: «продал 10 мешков М400 Рустаму в долг».',
     saleNoBrand: 'На складе нет ни одной марки. Сначала добавьте марку в разделе «Остатки».',
+    brandAbsent: 'Марки «{brand}» на складе нет. Сначала добавьте её в разделе «Остатки». Сейчас есть: {names}.',
     saleAskBrand: 'Какой товар? На складе: {names}.',
     saleAskParty: 'Кому продали? Назовите покупателя.',
     saleAmbiguousParty: 'Нашёл похожих: {names}. Кого выбрать?',
@@ -216,6 +219,7 @@ const phrases = {
     saleCheck: 'Савдони текширинг ва «Тасдиқлаш» тугмасини босинг ёки «ҳа» денг. Тасдиқсиз ҳеч нарса ёзилмайди.',
     saleNoQty: 'Миқдорни тушунмадим. Масалан, шундай ёзинг: «Рустамга 10 қоп М400 қарзга сотдим».',
     saleNoBrand: 'Омборда ҳали марка йўқ. Аввал «Қолдиқ» бўлимида марка қўшинг.',
+    brandAbsent: '«{brand}» маркаси омборда йўқ. Аввал уни «Қолдиқ» бўлимида қўшинг. Ҳозир бор: {names}.',
     saleAskBrand: 'Қайси маҳсулот? Омборда: {names}.',
     saleAskParty: 'Кимга сотилди? Харидорни айтинг.',
     saleAmbiguousParty: 'Ўхшашлари топилди: {names}. Қайсиси?',
@@ -270,10 +274,40 @@ function brands(desk: Desk) {
 
 type Brand = ReturnType<typeof brands>[number];
 
-/** Brands named in the question: by full name or by a token such as «М400» or «400». */
+const brandKey = (brand: Brand) => markMakers(normalize(brand.name));
+
+/** Normalised question where «Huaxin», «Моҳир» and their misspellings become one marker each. */
+function readQuestion(desk: Desk | null, question: string) {
+  const isParty = (word: string) => Boolean(desk && partyIn([...desk.buyers, ...desk.suppliers], word));
+  return markMakers(normalize(question), isParty, (rest) => Boolean(desk && gradesIn(desk, rest).length));
+}
+
+/** Brands named in the question; a maker plus a grade («Мохир М400») must match both. */
 function brandsIn(desk: Desk, text: string): Brand[] {
+  const makers = makersIn(text);
+  const graded = gradesIn(desk, text);
+  if (!makers.length) return graded;
+  const made = brands(desk).filter((brand) => makers.some((mark) => brandKey(brand).includes(mark)));
+  if (!made.length) return [];
+  const same = (list: Brand[], brand: Brand) => list.some((item) => item.id === brand.id);
+  const both = made.filter((brand) => same(graded, brand));
+  const others = graded.filter((brand) => !same(made, brand));
+  // «Мохир М400» is one brand; «М400 ... Мохир» apart may be two, so the person is asked.
+  const together = makers.some((mark) => new RegExp(`${mark}[\\s-]*м[\\s-]?\\d{3}|м[\\s-]?\\d{3}[\\s-]+${mark}`).test(text));
+  if (!others.length || together) return both.length ? both : made;
+  return [...made, ...others];
+}
+
+/** Known makers that the question names but the warehouse does not hold. */
+function absentMaker(desk: Desk, text: string) {
+  const keys = brands(desk).map(brandKey);
+  return makersIn(text).find((mark) => !keys.some((key) => key.includes(mark)));
+}
+
+/** Brands named by full name or by a token such as «М400» or «400». */
+function gradesIn(desk: Desk, text: string): Brand[] {
   return brands(desk).filter((brand) => {
-    const name = normalize(brand.name);
+    const name = brandKey(brand);
     if (name && text.includes(name)) return true;
     return name.split(/[\s\-–/]+/).some((token) => {
       if (token.length < 3 || !/\d/.test(token)) return false;
@@ -352,7 +386,9 @@ function similarParties(rows: Row[], name: string, limit = 3): Row[] {
 function similarBrands(all: Brand[], text: string, noise: Set<string>): Brand[] {
   const scored: { brand: Brand; dist: number }[] = [];
   for (const brand of all) {
-    const name = normalize(brand.name);
+    // Makers have their own spelling rules; guessing here would turn «Тоҳир» into «Мохир».
+    const name = makerMarks.reduce((key, mark) => key.split(mark).join(' '), brandKey(brand)).replace(/\s+/g, ' ').trim();
+    if (!name) continue;
     let dist = 99;
     for (const word of text.split(/[^a-zа-яўқғҳӣӯҷ0-9]+/i).filter(Boolean)) {
       if (noise.has(word) || wordValue(word) !== undefined || multipliers[word]) continue;
@@ -475,6 +511,7 @@ export const noWords = /^(нет|не|йўқ|йок|yo'?q|bekor|отмен\w*|б
 const askWords = /\?|(^|\s)(что|кто|кому|сколько|когда|какие|какой|куда|откуда|нима|ким|кимга|қанча|канча|нечта|қачон|качон|қаердан|каердан)(\s|$)/;
 
 const saleNoise = new Set([
+  ...makerMarks,
   'продал', 'продала', 'продали', 'продаю', 'отпустил', 'отпустила', 'отгрузил', 'отгрузила', 'в', 'на', 'по', 'за', 'и', 'для', 'от',
   'долг', 'долгу', 'кредит', 'мешок', 'мешка', 'мешков', 'мешки', 'тонн', 'тонна', 'тонны', 'тонну', 'т', 'сум', 'сума', 'сумм',
   'цемент', 'цемента', 'марки', 'марка', 'клиенту', 'покупателю', 'наличными', 'оплатил', 'оплачено', 'сразу', 'сегодня', 'штук',
@@ -500,7 +537,7 @@ function cleanPartyWord(word: string, lang: Lang) {
   return name;
 }
 
-const tajikInput = (desk: Desk | null, question: string) => readTajik(question, desk, normalize);
+const tajikInput = (desk: Desk | null, question: string) => readTajik(question, desk, (value) => readQuestion(desk, value));
 
 function guessPartyName(text: string, lang: Lang, skip: Set<string>, noise: Set<string>, tajik?: TajikInput) {
   if (tajik?.tajik) return tajik.party;
@@ -553,6 +590,7 @@ function resolveBrand(desk: Desk, text: string, noise: Set<string>): Brand | 'em
   const named = brandsIn(desk, text);
   if (named.length === 1) return named[0];
   if (named.length > 1) return named;
+  if (makersIn(text).length) return 'ask';
   const fuzzy = similarBrands(all, text, noise);
   if (fuzzy.length === 1) return fuzzy[0];
   if (fuzzy.length > 1) return fuzzy.slice(0, 5);
@@ -595,7 +633,7 @@ function finishDraft(
 export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
   const tajik = lang === 'tg' ? tajikInput(desk, question) : undefined;
   if (tajik) lang = tajik.tajik ? 'tg' : language(question, 'ru');
-  const text = tajik ? tajik.text : normalize(question);
+  const text = tajik ? tajik.text : readQuestion(desk, question);
   if (!saleVerb.test(text) || askWords.test(text)) return null;
   const brandOr = resolveBrand(desk, text, saleNoise);
   if (brandOr === 'empty') return 'noBrand';
@@ -604,7 +642,7 @@ export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
 
   let { priceBag, rest } = pullPrice(text);
   const brandTokens = new Set<string>();
-  for (const token of normalize(brand.name).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
+  for (const token of brandKey(brand).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
     brandTokens.add(token);
     rest = rest.replace(token, ' ');
   }
@@ -637,7 +675,7 @@ export function parseSale(desk: Desk, question: string, lang: Lang): ParseOut {
 export function parseReceipt(desk: Desk, question: string, lang: Lang): ParseOut {
   const tajik = lang === 'tg' ? tajikInput(desk, question) : undefined;
   if (tajik) lang = tajik.tajik ? 'tg' : language(question, 'ru');
-  const text = tajik ? tajik.text : normalize(question);
+  const text = tajik ? tajik.text : readQuestion(desk, question);
   if (!receiptVerb.test(text) || askWords.test(text)) return null;
   // Pure history questions like «последний кирим» stay on the Q&A path.
   if (/последн|охирги|недавн|сўнгги|список|рўйхат/.test(text) && !(firstNumber(text) || /(\d+(?:[.,]\d+)?)\s*(?:тонн|т|мешк|қоп|коп)/.test(text))) {
@@ -650,7 +688,7 @@ export function parseReceipt(desk: Desk, question: string, lang: Lang): ParseOut
 
   let { priceBag, rest } = pullPrice(text);
   const brandTokens = new Set<string>();
-  for (const token of normalize(brand.name).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
+  for (const token of brandKey(brand).split(/[\s\-–/]+/).filter((part) => part.length >= 3)) {
     brandTokens.add(token);
     rest = rest.replace(token, ' ');
   }
@@ -695,13 +733,13 @@ function failReply(lang: Lang, kind: 'sale' | 'receipt', fail: ParseFail, desk: 
   if (fail === 'noQty') return { text: say(lang, kind === 'sale' ? 'saleNoQty' : 'receiptNoQty'), lang };
   if (fail === 'noBrand') return { text: say(lang, 'saleNoBrand'), lang };
   if (fail === 'askBrand') {
-    const fuzzy = similarBrands(brands(desk), lang === 'tg' ? tajikInput(desk, question).text : normalize(question), kind === 'sale' ? saleNoise : receiptNoise);
+    const fuzzy = similarBrands(brands(desk), lang === 'tg' ? tajikInput(desk, question).text : readQuestion(desk, question), kind === 'sale' ? saleNoise : receiptNoise);
     const list = fuzzy.length ? brandNames(fuzzy) : names;
     return { text: say(lang, kind === 'sale' ? 'saleAskBrand' : 'receiptAskBrand', { names: list }), lang };
   }
   if (fail === 'ambiguousParty') {
     const tajik = lang === 'tg' ? tajikInput(desk, question) : undefined;
-    const text = tajik ? tajik.text : normalize(question);
+    const text = tajik ? tajik.text : readQuestion(desk, question);
     const guessed = guessPartyName(text, tajik && !tajik.tajik ? language(question, 'ru') : lang, new Set(), kind === 'sale' ? saleNoise : receiptNoise, tajik);
     const rows = similarParties(kind === 'sale' ? desk.buyers : desk.suppliers, guessed);
     return {
@@ -936,7 +974,7 @@ export type Intent = 'greet' | 'help' | 'sale' | 'receiptWrite' | 'hints' | 'deb
 
 /** What the question is about. A typed sale or receipt write wins over every question topic. */
 export function intentOf(desk: Desk | null, question: string, lang: Lang = 'ru'): Intent {
-  const text = lang === 'tg' ? tajikInput(desk, question).text : normalize(question);
+  const text = lang === 'tg' ? tajikInput(desk, question).text : readQuestion(desk, question);
   if (intents.greet.test(text)) return 'greet';
   if (intents.help.test(text)) return 'help';
   if (desk && parseSale(desk, question, lang) !== null) return 'sale';
@@ -944,14 +982,14 @@ export function intentOf(desk: Desk | null, question: string, lang: Lang = 'ru')
   for (const name of ['hints', 'debts', 'receipts', 'report', 'loaders', 'sales', 'stock'] as const) {
     if (intents[name].test(text)) return name;
   }
-  return desk && brandsIn(desk, text).length ? 'stock' : 'offTopic';
+  return desk && (brandsIn(desk, text).length || makersIn(text).length) ? 'stock' : 'offTopic';
 }
 
 /** Answer one question. Everything comes from the loaded desk or a fresh API call; nothing is written. */
 export async function ask(ctx: AskContext, question: string, forced?: Lang): Promise<Reply> {
   const lang = forced ?? language(question, ctx.uiLang);
   const read: Lang = ctx.uiLang === 'tg' ? 'tg' : 'ru';
-  const text = read === 'tg' ? tajikInput(ctx.desk, question).text : normalize(question);
+  const text = read === 'tg' ? tajikInput(ctx.desk, question).text : readQuestion(ctx.desk, question);
   const reply = (body: string, draft?: LedgerDraft): Reply => ({ text: body, lang, draft });
   const intent = intentOf(ctx.desk, question, read);
   if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'welcome')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'welcome'));
@@ -960,6 +998,11 @@ export async function ask(ctx: AskContext, question: string, forced?: Lang): Pro
   if (!ctx.token) return reply(say(lang, 'signedOut'));
   if (!ctx.desk) return reply(say(lang, 'loading'));
   const desk = ctx.desk;
+
+  const absent = ['sale', 'receiptWrite', 'stock', 'sales'].includes(intent) ? absentMaker(desk, text) : undefined;
+  if (absent && !(intent === 'receiptWrite' && !ctx.boss)) {
+    return reply(say(lang, 'brandAbsent', { brand: makerName(absent), names: brandNames(brands(desk)) || '—' }));
+  }
 
   if (intent === 'sale') {
     const sale = parseSale(desk, question, read === 'tg' ? 'tg' : lang);

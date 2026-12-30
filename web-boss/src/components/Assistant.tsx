@@ -515,7 +515,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
         patchDraft(note.id, { state: 'done' });
         const price = money(draft.priceBag);
         const priceBit = (to: Lang) => (draft.priceBag > 0
-          ? (to === 'tg' ? `, як халта ${price} сум` : to === 'uz' ? `, қопи ${price} сўм` : `, ${price} сум за мешок`)
+          ? (to === 'tg' ? `, нархи як халта ${price} сум` : to === 'uz' ? `, қопи ${price} сўм` : `, ${price} сум за мешок`)
           : '');
         const again = phrase('receiptSaved', (to) => ({
           supplier: draft.party.trim(),
