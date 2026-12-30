@@ -5,6 +5,7 @@ import {
   AskContext, LedgerDraft, Phrase, ask, creditWords, hints, noWords, paidWords, say, spokenUzbek, teamReport, uzLatin, yesWords,
 } from '../assistant';
 import { tajikNo, tajikPayment, tajikYes } from '../assistantTajik';
+import { createTapPlayer, russianSpelling, spokenTajik, tajikAudio, tajikPublic } from '../tajikVoice';
 import { translate, type Key, type Lang } from '../i18n';
 import { tajikError } from '../tajik';
 import { usePrefs } from '../prefs';
@@ -39,6 +40,7 @@ const taps: { label: Key; boss: boolean }[] = [
 ];
 
 const voiceKey = 'wh_voice';
+const tajikVoiceWait = 45000;
 
 let noteSeq = 0;
 const nextId = () => {
@@ -167,6 +169,8 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   const mic = useRef<any>(null);
   const turn = useRef(0);
   const clip = useRef<HTMLAudioElement | null>(null);
+  const tajikWait = useRef<AbortController | null>(null);
+  const tajikPlayer = useRef<ReturnType<typeof createTapPlayer> | null>(null);
   const missingVoiceTold = useRef(false);
   const geminiTold = useRef(false);
   const greeted = useRef(false);
@@ -216,6 +220,21 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
+  useEffect(() => {
+    if (lang !== 'tg') return;
+    const unlock = () => {
+      if (!voiceRef.current) return;
+      tajikPlayer.current ??= createTapPlayer();
+      tajikPlayer.current.unlock();
+    };
+    window.addEventListener('click', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    return () => {
+      window.removeEventListener('click', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
+    };
+  }, [lang]);
+
   useEffect(() => () => {
     stopListening();
     stopSpeech();
@@ -229,6 +248,8 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   function stopSpeech() {
     turn.current += 1;
     window.speechSynthesis?.cancel();
+    tajikWait.current?.abort();
+    tajikWait.current = null;
     if (clip.current) {
       clip.current.pause();
       clip.current = null;
@@ -260,6 +281,44 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     window.speechSynthesis.speak(line);
   }
 
+  // Tajik: the browser's Tajik voice, else the server's, else a Russian voice reading Tajik spelling.
+  // Answers with debts or people's names skip the server: its voice is an outside service.
+  // When none of them works the answer simply stays text.
+  async function speakTajik(text: string, voices: SpeechSynthesisVoice[], mine: number) {
+    const spoken = spokenTajik(text);
+    const tg = voices.find((item) => /^tg([-_]|$)/i.test(item.lang));
+    if (tg) {
+      utter(spoken, tg);
+      return;
+    }
+    // Before the first tap browsers block sound, so the server's small monthly quota is not spent.
+    if (navigator.userActivation?.hasBeenActive === false) return;
+    const key = ctx.current.token;
+    const brands = (ctx.current.desk?.products ?? []).concat(ctx.current.desk?.stock ?? []).map((row) => String(row.name || ''));
+    if (key && tajikPublic(text, brands)) {
+      const wait = new AbortController();
+      tajikWait.current = wait;
+      const timer = window.setTimeout(() => wait.abort(), tajikVoiceWait);
+      try {
+        const blob = await tajikAudio(key, spoken, wait.signal, text === say('tg', 'welcome'));
+        if (turn.current !== mine || !voiceRef.current) return;
+        const url = URL.createObjectURL(blob);
+        const audio = tajikPlayer.current?.audio ?? new Audio();
+        clip.current = audio;
+        audio.src = url;
+        audio.onended = () => URL.revokeObjectURL(url);
+        await audio.play();
+        return;
+      } catch {
+        if (turn.current !== mine || !voiceRef.current) return;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+    const ru = voices.find((item) => item.lang.toLowerCase().startsWith('ru'));
+    if (ru) utter(russianSpelling(spoken), ru);
+  }
+
   // Uzbek is read only by an Uzbek voice: the browser's uz-UZ voice, else the server's Sardor voice.
   // Without either the answer stays text; a Russian voice never reads Uzbek.
   async function speak(text: string, speechLang: Lang) {
@@ -275,9 +334,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
       return;
     }
     if (speechLang === 'tg') {
-      const tg = voices.find((item) => item.lang.toLowerCase().startsWith('tg'));
-      if (tg) utter(text.replace(/\n+/g, '. '), tg);
-      else voiceMissing('tg');
+      await speakTajik(text, voices, mine);
       return;
     }
     const spoken = spokenUzbek(text);
