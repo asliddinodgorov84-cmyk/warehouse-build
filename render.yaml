@@ -20,6 +20,8 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      - key: TAJIK_TTS_KEY
+        sync: false
       - key: PUSH_PROVIDER
         value: record
       - key: STATIC_DIR

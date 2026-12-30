@@ -38,6 +38,7 @@ func (h *Handler) ledgerRoutes(r chi.Router) {
 	r.Put("/settings", h.putSettings)
 	r.Post("/push-lang", h.setPushLang)
 	r.Get("/tts", h.speech)
+	r.Post("/tts", h.tajikSpeech)
 	r.Get("/assistant/gemini", h.geminiStatus)
 	r.Post("/assistant/gemini", h.geminiPing)
 }
@@ -49,7 +50,7 @@ var sellerRoutes = []struct {
 }{
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/(stock|products|sales)(/\d+)?/?$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/(units|counterparties/buyers|tts|assistant/gemini)/?$`)},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices|assistant/gemini)/?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices|tts|assistant/gemini)/?$`)},
 }
 
 func sellerMay(r *http.Request) bool {
