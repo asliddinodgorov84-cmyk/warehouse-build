@@ -31,6 +31,8 @@ function decimal(whole: number, digits: string) {
   const tail = digits.replace(/0+$/, '').slice(0, 3);
   if (!tail) return tajikNumber(whole);
   if (tail === '5') return whole ? `${linked(tajikNumber(whole))} ним` : 'ним';
+  // Tajik counts tenths as «даҳяк»: 26,9 → «бисту шаш бутуну нӯҳ даҳяк».
+  if (tail.length === 1) return `${whole ? `${tajikNumber(whole)} бутуну ` : ''}${tajikNumber(Number(tail))} даҳяк`;
   return `${tajikNumber(whole)} бутуну аз ${tajikNumber(10 ** tail.length)} ${tajikNumber(Number(tail))}`;
 }
 
@@ -71,6 +73,32 @@ export function tajikLatin(text: string) {
 
 const russianLetters: Record<string, string> = { ӣ: 'и', ӯ: 'у', қ: 'к', ғ: 'г', ҳ: 'х', ҷ: 'дж' };
 
+/**
+ * Persian is the closest language with a voice, and a Persian voice reads Tajik written in Persian script.
+ * The spelling is phonetic, the way Persian writes loanwords: о → ا (дор → دار), short и → ی (бист → بیست),
+ * е/э → ه (се → سه), у/ӯ → و, ҳ → ه, қ → ق, ъ → ئ. A word-initial vowel gets ئ (анбор → انبار is fine with ا).
+ */
+const persianLetters: Record<string, string> = {
+  а: 'ا', б: 'ب', в: 'و', г: 'گ', ғ: 'غ', д: 'د', ж: 'ژ', з: 'ز', и: 'ی', ӣ: 'ی', й: 'ی', к: 'ک', қ: 'ق', л: 'ل', м: 'م',
+  н: 'ن', о: 'ا', п: 'پ', р: 'ر', с: 'س', т: 'ت', у: 'و', ӯ: 'و', ф: 'ف', х: 'خ', ҳ: 'ه', ч: 'چ', ҷ: 'ج', ш: 'ش', щ: 'ش',
+  ъ: 'ئ', ы: 'ی', ь: '',
+};
+
+export function tajikPersian(text: string) {
+  return text.toLowerCase().replace(/ц/g, 'тс').split(/([^а-яёӣӯқғҳҷ]+)/).map((word, i) => {
+    if (i % 2) return word;
+    let out = '';
+    for (let at = 0; at < word.length; at += 1) {
+      const letter = word[at];
+      const vowel = ({ а: 'ا', о: 'او', у: 'او', ӯ: 'او', и: 'ای', ӣ: 'ای', е: 'ای', э: 'ای', ё: 'یا', ю: 'یو', я: 'یا' } as Record<string, string>)[letter];
+      if (vowel && at === 0) out += vowel;
+      else if ('еэёюя'.includes(letter)) out += ({ е: 'ه', э: 'ه', ё: 'یا', ю: 'یو', я: 'یا' } as Record<string, string>)[letter];
+      else out += persianLetters[letter] ?? letter;
+    }
+    return out;
+  }).join('');
+}
+
 /** A Russian voice skips Tajik letters, so they are written with the nearest Russian ones. */
 export const russianSpelling = (text: string) => text.toLowerCase().replace(/[ӣӯқғҳҷ]/g, (letter) => russianLetters[letter]);
 
@@ -106,7 +134,8 @@ type TajikPhrase = keyof typeof tajikPhrases;
 // Only these phrases may; a new phrase stays private until it is added here.
 const publicPhrases: TajikPhrase[] = [
   'greet', 'welcome', 'help', 'offTopic', 'bossOnly', 'loading', 'signedOut', 'failed',
-  'todayTitle', 'todaySold', 'todayNone', 'todayCredit', 'todayNoCredit', 'todayCash', 'todayStock', 'todayNoDebtors',
+  'todayTitle', 'todaySold', 'todayNone', 'todayCredit', 'todayNoCredit', 'todayCash', 'todayStock', 'todayNoDebtors', 'todayDebtors', 'todayMore',
+  'salesPaid',
   'stockHead', 'stockLine', 'stockLow', 'stockEmpty', 'salesHead', 'salesLine', 'salesNone', 'debtsNone',
   'reportHead', 'reportBrand', 'reportNoCost', 'reportWriteoff', 'reportNone', 'receiptsNone', 'loadersNone',
   'hintsHead', 'hintLow', 'hintNegative', 'hintNoCost', 'hintsNone',
@@ -120,7 +149,8 @@ const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function tajikPublic(text: string, brands: string[]) {
   const name = `(?:${[...brands.filter(Boolean).sort((a, b) => b.length - a.length).map(literal), '—'].join('|')})`;
   const period = (['periodToday', 'periodYesterday', 'periodWeek', 'periodMonth'] as const).map((key) => literal(tajikPhrases[key])).join('|');
-  const holes: Record<string, string> = { name, names: `${name}(?:, ${name})*`, period: `(?:${period})` };
+  // Tajik dates read «31 декабр»; a person's name never fits these holes as a whole answer line.
+  const holes: Record<string, string> = { name, names: `${name}(?:, ${name})*`, period: `(?:${period})`, date: '\\d{1,2} [а-я]+', due: '\\d{1,2} [а-я]+, соати \\d{1,2}:\\d{2}' };
   const rest = publicPhrases
     .map((key) => tajikPhrases[key])
     .sort((a, b) => b.length - a.length)

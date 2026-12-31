@@ -18,9 +18,10 @@ import (
 
 const (
 	speechVoice = "uz-UZ-SardorNeural"
-	// edge-tts has no Tajik voice. Madina reads Tajik written in Uzbek letters: on 16 real answers one
-	// speech recogniser misheard over four times fewer letters than with the Russian voice.
-	tajikSpeechVoice = "uz-UZ-MadinaNeural"
+	// edge-tts has no Tajik voice. Persian is the closest language that has one: Dilara reads Tajik
+	// written in Persian script. Madina reads Tajik written in Uzbek letters when Persian text is not sent.
+	tajikSpeechVoice   = "uz-UZ-MadinaNeural"
+	persianSpeechVoice = "fa-IR-DilaraNeural"
 )
 
 // Two syntheses at a time keep the small Render instance responsive.
@@ -65,8 +66,11 @@ func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	voice := speechVoice
-	if r.URL.Query().Get("lang") == "tg" {
+	switch r.URL.Query().Get("lang") {
+	case "tg":
 		voice = tajikSpeechVoice
+	case "fa":
+		voice = persianSpeechVoice
 	}
 	sum := sha256.Sum256([]byte(voice + "\n" + text))
 	key := hex.EncodeToString(sum[:])

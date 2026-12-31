@@ -240,13 +240,13 @@ const phrases = {
   },
 } as const;
 
-export type Phrase = keyof typeof phrases.ru;
+export type Phrase = keyof typeof phrases.ru | 'salesPaid';
 type Vars = Record<string, string | number>;
 
 const spoken: Record<Lang, Partial<Record<Phrase, string>>> = { ...phrases, tg: tajikPhrases };
 
 export function say(lang: Lang, key: Phrase, vars: Vars = {}) {
-  const phrase: string = spoken[lang]?.[key] ?? phrases.ru[key];
+  const phrase: string = spoken[lang]?.[key] ?? (phrases.ru as Partial<Record<Phrase, string>>)[key] ?? '';
   return phrase.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''));
 }
 
@@ -426,11 +426,14 @@ function periodIn(text: string, fallback: Period['key'] = 'periodToday'): Period
   return { from: localDay(), to: localDay(), key: 'periodToday' };
 }
 
+const tgMonths = ['январ', 'феврал', 'март', 'апрел', 'май', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+
 const uzMonths = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 
 /** Uzbek dates read as «20-декабрь», which the voice turns into «йигирманчи декабрь». */
 function dayText(date: Date, lang: Lang) {
   const pad = (n: number) => String(n).padStart(2, '0');
+  if (lang === 'tg') return `${date.getDate()} ${tgMonths[date.getMonth()]}`;
   return lang === 'uz' ? `${date.getDate()}-${uzMonths[date.getMonth()]}` : `${pad(date.getDate())}.${pad(date.getMonth() + 1)}`;
 }
 
@@ -438,7 +441,7 @@ function shortDue(value: unknown, lang: Lang) {
   const date = new Date(String(value || ''));
   if (Number.isNaN(date.getTime())) return '—';
   const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-  if (lang === 'tg') return `${dayText(date, lang)}, соати ${time}`;
+  if (lang === 'tg') return `${dayText(date, lang)}, соати ${date.getHours()}:${time.slice(3)}`;
   return lang === 'uz' ? `${dayText(date, lang)}, соат ${time}` : `${dayText(date, lang)} ${time}`;
 }
 
@@ -600,6 +603,24 @@ function resolveBrand(desk: Desk, text: string, noise: Set<string>): Brand | 'em
 
 function brandNames(list: Brand[]) {
   return list.map((brand) => brand.name).join(', ');
+}
+
+/** Brand name as Tajik answers show it: «Цемент М400» → «Сементи М400»; Russian bracket notes are left out. */
+export function tajikBrand(name: string) {
+  return name.replace(/\s*\([^)]*\)/g, '').replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи').trim() || name;
+}
+
+/**
+ * Tajik answers show warehouse names in Tajik: «Цемент М400» → «Сементи М400», a bracket note in Russian
+ * («(мешок 50 кг)») is left out. Only the shown text changes; matching still uses the stored names.
+ */
+function tajikAnswer(desk: Desk | null, text: string) {
+  let out = text;
+  const names = desk ? [...desk.stock, ...desk.products].map((row) => String(row.name || row.product_name || '')) : [];
+  for (const name of [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length)) {
+    if (tajikBrand(name) !== name) out = out.split(name).join(tajikBrand(name));
+  }
+  return out;
 }
 
 function lastBuyBag(desk: Desk, productId: number, perTon: number) {
@@ -798,7 +819,7 @@ function salesAnswer(desk: Desk, lang: Lang, text: string) {
   }
   const head = say(lang, 'salesHead', {
     period: label, bags: bags(totalBags), tons: tonsText(totalTon), sum: money(paid + credit), n: rows.length, paid: money(paid), credit: money(credit),
-  });
+  }) + (lang === 'tg' ? `\n${say(lang, 'salesPaid', { paid: money(paid), credit: money(credit) })}` : '');
   const lines = [...byBrand.entries()].map(([id, item]) => say(lang, 'salesLine', {
     name: String(productOf(desk, id)?.name || '—'), bags: bags(item.bags), sum: money(item.sum),
   }));
@@ -907,7 +928,7 @@ async function receiptsAnswer(ctx: AskContext, lang: Lang) {
   const lines = rows.map((row) => {
     const perTon = bagsPerTon(productOf(ctx.desk as Desk, Number(row.product_id)));
     return say(lang, 'receiptLine', {
-      date: String(row.doc_date).slice(0, 10),
+      date: lang === 'tg' && !Number.isNaN(new Date(`${String(row.doc_date).slice(0, 10)}T12:00:00`).getTime()) ? dayText(new Date(`${String(row.doc_date).slice(0, 10)}T12:00:00`), lang) : String(row.doc_date).slice(0, 10),
       name: row.product_name,
       bags: bags(Number(row.qty_ton) * perTon),
       supplier: row.supplier_name,
@@ -990,7 +1011,7 @@ export async function ask(ctx: AskContext, question: string, forced?: Lang): Pro
   const lang = forced ?? language(question, ctx.uiLang);
   const read: Lang = ctx.uiLang === 'tg' ? 'tg' : 'ru';
   const text = read === 'tg' ? tajikInput(ctx.desk, question).text : readQuestion(ctx.desk, question);
-  const reply = (body: string, draft?: LedgerDraft): Reply => ({ text: body, lang, draft });
+  const reply = (body: string, draft?: LedgerDraft): Reply => ({ text: lang === 'tg' ? tajikAnswer(ctx.desk, body) : body, lang, draft });
   const intent = intentOf(ctx.desk, question, read);
   if (intent === 'greet') return reply(ctx.desk ? `${say(lang, 'welcome')}\n\n${hints(ctx.desk, lang, ctx.boss)}` : say(lang, 'welcome'));
   if (intent === 'help') return reply(say(lang, 'help'));
@@ -1038,7 +1059,8 @@ export async function ask(ctx: AskContext, question: string, forced?: Lang): Pro
 /** Plain-text day report that the boss can send to the team. */
 export async function teamReport(ctx: AskContext, lang: Lang) {
   if (!ctx.desk || !ctx.token) return say(lang, 'loading');
-  return [await todayReport(ctx, lang), stockAnswer(ctx.desk, lang, ''), hints(ctx.desk, lang, ctx.boss)].join('\n\n');
+  const text = [await todayReport(ctx, lang), stockAnswer(ctx.desk, lang, ''), hints(ctx.desk, lang, ctx.boss)].join('\n\n');
+  return lang === 'tg' ? tajikAnswer(ctx.desk, text) : text;
 }
 
 // ---------- voice ----------

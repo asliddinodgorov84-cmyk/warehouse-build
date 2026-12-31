@@ -20,7 +20,7 @@ func TestSpeechVoiceByLanguage(t *testing.T) {
 	h := &Handler{logger: zap.NewNop()}
 	// The same text in both languages also proves that the cache keeps the voices apart.
 	for _, c := range []struct{ lang, voice string }{
-		{"", "uz-UZ-SardorNeural"}, {"tg", "uz-UZ-MadinaNeural"}, {"", "uz-UZ-SardorNeural"}, {"xx", "uz-UZ-SardorNeural"},
+		{"", "uz-UZ-SardorNeural"}, {"tg", "uz-UZ-MadinaNeural"}, {"fa", "fa-IR-DilaraNeural"}, {"", "uz-UZ-SardorNeural"}, {"xx", "uz-UZ-SardorNeural"},
 	} {
 		w := httptest.NewRecorder()
 		h.speech(w, httptest.NewRequest("GET", "/tts?"+url.Values{"q": {"salom"}, "lang": {c.lang}}.Encode(), nil))

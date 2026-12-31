@@ -3,9 +3,10 @@ import { createPortal } from 'react-dom';
 import { Desk, createReceipt, createSale, deliverReport, findOrCreateParty, geminiStatus, speechAudio } from '../api';
 import {
   AskContext, LedgerDraft, Phrase, ask, creditWords, hints, noWords, paidWords, say, spokenUzbek, teamReport, uzLatin, yesWords,
+  tajikBrand,
 } from '../assistant';
 import { tajikNo, tajikPayment, tajikYes } from '../assistantTajik';
-import { createTapPlayer, russianSpelling, spokenTajik, tajikLatin, tajikPublic } from '../tajikVoice';
+import { createTapPlayer, russianSpelling, spokenTajik, tajikLatin, tajikPersian, tajikPublic } from '../tajikVoice';
 import { translate, type Key, type Lang } from '../i18n';
 import { tajikError } from '../tajik';
 import { usePrefs } from '../prefs';
@@ -89,7 +90,7 @@ function DraftCard({ desk, draft, onChange, onConfirm, onCancel }: {
           {desk.stock.map((row) => {
             const id = Number(row.product_id);
             const factor = bagsPerTon(desk.products.find((item) => Number(item.id) === id));
-            return <option key={id} value={id}>{row.name || row.product_name} · {bags(Number(row.stock_ton || 0) * factor)} {t('bags')}</option>;
+            return <option key={id} value={id}>{draft.lang === 'tg' ? tajikBrand(String(row.name || row.product_name || '')) : row.name || row.product_name} · {bags(Number(row.stock_ton || 0) * factor)} {t('bags')}</option>;
           })}
         </select>
       </label>
@@ -277,37 +278,68 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     window.speechSynthesis.speak(line);
   }
 
-  // Tajik: the browser's Tajik voice, else the server's Uzbek voice, else a Russian voice reading Tajik spelling.
-  // Answers with debts or people's names skip the server: its voice is an outside service.
+  // Resolves when the clip ends, or at once when a newer answer stops it.
+  function played(audio: HTMLAudioElement, url: string, mine: number) {
+    return new Promise<void>((resolve) => {
+      const done = () => { URL.revokeObjectURL(url); resolve(); };
+      clip.current = audio;
+      audio.src = url;
+      audio.onended = done;
+      audio.onerror = done;
+      audio.onpause = () => { if (turn.current !== mine) resolve(); };
+      audio.play().catch(done);
+    });
+  }
+
+  function uttered(text: string, voice: SpeechSynthesisVoice, mine: number) {
+    return new Promise<void>((resolve) => {
+      const line = new SpeechSynthesisUtterance(text);
+      line.voice = voice;
+      line.lang = voice.lang;
+      const finish = () => { window.clearInterval(watch); resolve(); };
+      const watch = window.setInterval(() => { if (turn.current !== mine) finish(); }, 200);
+      line.onend = finish;
+      line.onerror = finish;
+      window.speechSynthesis.speak(line);
+    });
+  }
+
+  // Tajik, line by line: the browser's Tajik voice, else the server's Persian voice reading Tajik in Persian
+  // script, else the Uzbek Madina voice reading Uzbek letters, else a Russian voice reading Tajik spelling.
+  // A line with debts or people's names skips the server: its voice is an outside service.
   // When none of them works the answer simply stays text.
   async function speakTajik(text: string, voices: SpeechSynthesisVoice[], mine: number) {
-    const spoken = spokenTajik(text);
     const tg = voices.find((item) => /^tg([-_]|$)/i.test(item.lang));
     if (tg) {
-      utter(spoken, tg);
+      utter(spokenTajik(text), tg);
       return;
     }
     // Before the first tap browsers block sound, so there is nothing to ask the server for.
     if (navigator.userActivation?.hasBeenActive === false) return;
     const key = ctx.current.token;
-    const brands = (ctx.current.desk?.products ?? []).concat(ctx.current.desk?.stock ?? []).map((row) => String(row.name || ''));
-    if (key && tajikPublic(text, brands)) {
-      try {
-        const blob = await speechAudio(key, tajikLatin(spoken), 'tg');
-        if (turn.current !== mine || !voiceRef.current) return;
-        const url = URL.createObjectURL(blob);
-        const audio = tajikPlayer.current?.audio ?? new Audio();
-        clip.current = audio;
-        audio.src = url;
-        audio.onended = () => URL.revokeObjectURL(url);
-        await audio.play();
-        return;
-      } catch {
-        if (turn.current !== mine || !voiceRef.current) return;
-      }
-    }
+    // Answers show brand names in Tajik («Сементи М400»), so both spellings count as known brands.
+    const brands = (ctx.current.desk?.products ?? []).concat(ctx.current.desk?.stock ?? [])
+      .flatMap((row) => { const name = String(row.name || row.product_name || ''); return [name, name.replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи')]; });
     const ru = voices.find((item) => item.lang.toLowerCase().startsWith('ru'));
-    if (ru) utter(russianSpelling(spoken), ru);
+    for (const line of text.split('\n').map((part) => part.replace(/^[\s—–-]+/, '').trim()).filter(Boolean)) {
+      if (turn.current !== mine || !voiceRef.current) return;
+      const spoken = spokenTajik(line);
+      let heard = false;
+      if (key && tajikPublic(line, brands)) {
+        for (const [written, voice] of [[tajikPersian(spoken), 'fa'], [tajikLatin(spoken), 'tg']] as const) {
+          try {
+            const blob = await speechAudio(key, written, voice);
+            if (turn.current !== mine || !voiceRef.current) return;
+            await played(tajikPlayer.current?.audio ?? new Audio(), URL.createObjectURL(blob), mine);
+            heard = true;
+            break;
+          } catch {
+            if (turn.current !== mine || !voiceRef.current) return;
+          }
+        }
+      }
+      if (!heard && ru) await uttered(russianSpelling(spoken), ru, mine);
+    }
   }
 
   // Uzbek is read only by an Uzbek voice: the browser's uz-UZ voice, else the server's Sardor voice.

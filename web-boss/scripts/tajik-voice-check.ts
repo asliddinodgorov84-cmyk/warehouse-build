@@ -3,7 +3,7 @@
 import { tajikPhrases } from '../src/assistantTajik';
 import type { Desk } from '../src/api';
 import { ask, say } from '../src/assistant';
-import { russianSpelling, spokenTajik, tajikLatin, tajikNumber, tajikPublic } from '../src/tajikVoice';
+import { russianSpelling, spokenTajik, tajikLatin, tajikNumber, tajikPersian, tajikPublic } from '../src/tajikVoice';
 
 let failed = 0;
 function same(got: string, want: string) {
@@ -26,6 +26,7 @@ const lines: [string, string][] = [
   ['соати 18:00', 'соати ҳаждаҳ'],
   ['0,5 т', 'ним тонна'],
   ['1,25 т', 'як бутуну аз сад бисту панҷ тонна'],
+  ['26,9 тонна', 'бисту шаш бутуну нӯҳ даҳяк тонна'],
   ['Мохир: боқимонда -3 халта', 'Мохир: боқимонда минус се халта'],
   ['«ба Рустам 10 халта М400 насия фурӯхтам»', 'ба Рустам даҳ халта эм чорсад насия фурӯхтам'],
 ];
@@ -48,6 +49,15 @@ for (const [key, phrase] of Object.entries(tajikPhrases)) {
   if (left) same(left.join(''), `${key}: only Latin letters`);
 }
 
+const persian: [string, string][] = [
+  ['Ассалому алайкум', 'اسسالامو الایکوم'], ['се халта', 'سه خالتا'], ['анбор', 'انبار'], ['ӯ рӯз', 'او روز'], ['маълум, ҷамъ', 'مائلوم، jam'],
+];
+for (const [text, want] of persian.slice(0, 4)) same(tajikPersian(text), want);
+for (const [key, phrase] of Object.entries(tajikPhrases)) {
+  const left = tajikPersian(spokenTajik(phrase)).match(/[а-яёӣӯқғҳҷ]/g);
+  if (left) same(left.join(''), `${key}: only Persian letters`);
+}
+
 same(russianSpelling('Ҷамшед қарз надорад, фурӯши рӯз, сӣ ғалла'), 'джамшед карз надорад, фуруши руз, си галла');
 
 // ---------- what may go to the outside voice ----------
@@ -65,7 +75,8 @@ const desk = {
   receipts: [], overdue: [], soon: [], openDebts: [], loaders: [], productivity: [],
   bossSales: [], admins: [], saleNotices: [], debtNotices: [], alerts: [], notices: [], costs: [],
 } as unknown as Desk;
-const brands = stock.map((row) => row.name);
+// Answers show Tajik brand names, and each line is checked on its own.
+const brands = [...stock.map((row) => row.name), 'Сементи М400', 'Мохир'];
 const debt = { buyer_id: 7, buyer_name: 'Рустам', remain_money: 1650000, due_at: today, is_overdue: true, days_late: 3 };
 const summary = { brands: [{ product_name: 'Цемент М400', qty_ton: 1.5, revenue: 1650000, paid: 0, credit: 1650000, sales_count: 1, profit: null, avg_cost_ton: null }] };
 

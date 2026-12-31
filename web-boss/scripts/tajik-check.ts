@@ -37,7 +37,9 @@ for (const key of allKeys) {
   if (!text || holes(text) !== holes(translate('ru', key)) || russian.test(text)) check(false, `ui ${key}`, text);
 }
 for (const [key, text] of Object.entries(tajikPhrases)) {
-  if (!text || holes(text) !== holes(say('ru', key as keyof typeof tajikPhrases, Object.fromEntries((text.match(/\w+(?=\})/g) ?? []).map((n) => [n, `{${n}}`])))) || russian.test(text)) {
+  // «salesPaid» exists only in Tajik: Russian and Uzbek say the paid sum inside «salesHead».
+  const ru = key === 'salesPaid' ? '{credit},{paid}' : holes(say('ru', key as keyof typeof tajikPhrases, Object.fromEntries((text.match(/\w+(?=\})/g) ?? []).map((n) => [n, `{${n}}`]))));
+  if (!text || holes(text) !== ru || russian.test(text)) {
     check(false, `phrase ${key}`, text);
   }
 }
@@ -106,7 +108,7 @@ async function main() {
     ['Сколько продали вчера?', /^Фурӯши дирӯз/],
     ['Сколько Мохир осталось?', /^Маркаи «Мохир» дар анбор нест/],
     ['фуруши дируз', /^Фурӯши дирӯз: чизе/],
-    ['Фурӯши ҳамин ҳафта', /^Фурӯши 7 рӯзи охир: чизе/],
+    ['Фурӯши ҳамин ҳафта', /^Фурӯши ҳафт рӯзи охир: чизе/],
     ['Сколько цемента осталось?', /^Боқимонда дар анбор/],
     [tajikPhrases.saleNoQty.match(/«(.+)»/)![1], /«Тасдиқ»/],
     [tajikPhrases.receiptNoQty.match(/«(.+)»/)![1], /«Тасдиқ»/],
