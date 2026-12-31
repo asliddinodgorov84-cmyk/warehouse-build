@@ -21,6 +21,7 @@ const (
 	// edge-tts has no Tajik voice. Madina reads Tajik written in Uzbek letters. A Persian voice is not
 	// used: it reads Tajik with an Iranian accent.
 	tajikSpeechVoice = "uz-UZ-MadinaNeural"
+	tajikSpeechRate  = "+15%"
 )
 
 // Two syntheses at a time keep the small Render instance responsive.
@@ -68,7 +69,7 @@ func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("lang") == "tg" {
 		voice = tajikSpeechVoice
 	}
-	sum := sha256.Sum256([]byte(voice + "\n" + text))
+	sum := sha256.Sum256([]byte(voice + "\n" + tajikSpeechRate + "\n" + text))
 	key := hex.EncodeToString(sum[:])
 	if audio, ok := spoken.get(key); ok {
 		writeSpeech(w, audio)
@@ -101,7 +102,12 @@ func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {
 	if tool == "" {
 		tool = "edge-tts"
 	}
-	cmd := exec.CommandContext(ctx, tool, "--voice", voice, "--file", in, "--write-media", out)
+	args := []string{"--voice", voice, "--file", in, "--write-media", out}
+	// Madina reads a little faster, and the page joins the lines, so a Tajik answer is not drawn out.
+	if voice == tajikSpeechVoice {
+		args = append(args, "--rate="+tajikSpeechRate)
+	}
+	cmd := exec.CommandContext(ctx, tool, args...)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		h.logger.Warn("Speech synthesis failed", zap.Error(err), zap.String("output", strings.TrimSpace(string(output))))
 		h.respondError(w, http.StatusServiceUnavailable, "voice is unavailable", "VOICE_UNAVAILABLE", nil)

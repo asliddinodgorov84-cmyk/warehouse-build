@@ -304,7 +304,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     });
   }
 
-  // Tajik, line by line: the browser's Tajik voice, else the server's Uzbek Madina voice reading Tajik in
+  // Tajik: the browser's Tajik voice, else the server's Uzbek Madina voice reading Tajik in
   // Uzbek letters, else a Russian voice reading Tajik spelling. A Persian voice is never used: it reads
   // Tajik with an Iranian accent.
   // A line with debts or people's names skips the server: its voice is an outside service.
@@ -322,16 +322,23 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     const brands = (ctx.current.desk?.products ?? []).concat(ctx.current.desk?.stock ?? [])
       .flatMap((row) => { const name = String(row.name || row.product_name || ''); return [name, name.replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи')]; });
     const ru = voices.find((item) => item.lang.toLowerCase().startsWith('ru'));
-    for (const line of text.split('\n').map((part) => part.replace(/^[\s—–-]+/, '').trim()).filter(Boolean)) {
+    // Lines the server may read are joined into one clip, so there is no wait and no pause between them.
+    // A line with debts or names is read by the Russian voice, in its place.
+    const lines = text.split('\n').map((part) => part.replace(/^[\s—–-]+/, '').trim()).filter(Boolean);
+    const open = lines.map((line) => Boolean(key) && tajikPublic(line, brands));
+    for (let at = 0; at < lines.length;) {
       if (turn.current !== mine || !voiceRef.current) return;
-      const spoken = spokenTajik(line);
+      let end = at;
+      while (end < lines.length && open[end] === open[at]) end += 1;
+      const spoken = spokenTajik(lines.slice(at, end).join('\n'));
+      at = end;
       let heard = false;
-      if (key && tajikPublic(line, brands)) {
+      if (open[at - 1]) {
         try {
-            const blob = await speechAudio(key, tajikLatin(spoken), 'tg');
-            if (turn.current !== mine || !voiceRef.current) return;
-            await played(tajikPlayer.current?.audio ?? new Audio(), URL.createObjectURL(blob), mine);
-            heard = true;
+          const blob = await speechAudio(key as string, tajikLatin(spoken), 'tg');
+          if (turn.current !== mine || !voiceRef.current) return;
+          await played(tajikPlayer.current?.audio ?? new Audio(), URL.createObjectURL(blob), mine);
+          heard = true;
         } catch {
           if (turn.current !== mine || !voiceRef.current) return;
         }
@@ -572,7 +579,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
         patchDraft(note.id, { state: 'done' });
         const again = phrase('saleSaved', (to) => ({
           buyer: draft.party.trim(),
-          name: String(product.name),
+          name: replyLang === 'tg' ? tajikBrand(String(product.name)) : String(product.name),
           bags: bags(draft.bags),
           sum: money(draft.bags * draft.priceBag),
           pay: say(to, draft.credit ? 'credit' : 'paid'),
@@ -597,7 +604,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
           : '');
         const again = phrase('receiptSaved', (to) => ({
           supplier: draft.party.trim(),
-          name: String(product.name),
+          name: replyLang === 'tg' ? tajikBrand(String(product.name)) : String(product.name),
           bags: bags(draft.bags),
           price: priceBit(to),
         }));
