@@ -3,7 +3,7 @@
 import { tajikPhrases } from '../src/assistantTajik';
 import type { Desk } from '../src/api';
 import { ask, say } from '../src/assistant';
-import { russianSpelling, spokenTajik, tajikLatin, tajikNumber, tajikPersian, tajikPublic } from '../src/tajikVoice';
+import { russianSpelling, spokenTajik, tajikLatin, tajikNumber, tajikPublic } from '../src/tajikVoice';
 
 let failed = 0;
 function same(got: string, want: string) {
@@ -47,15 +47,6 @@ for (const [text, want] of latin) same(tajikLatin(text), want);
 for (const [key, phrase] of Object.entries(tajikPhrases)) {
   const left = tajikLatin(spokenTajik(phrase)).match(/[^\x20-\x7eʻ’]/g);
   if (left) same(left.join(''), `${key}: only Latin letters`);
-}
-
-const persian: [string, string][] = [
-  ['Ассалому алайкум', 'اسسالامو الایکوم'], ['се халта', 'سه خالتا'], ['анбор', 'انبار'], ['ӯ рӯз', 'او روز'], ['маълум, ҷамъ', 'مائلوم، jam'],
-];
-for (const [text, want] of persian.slice(0, 4)) same(tajikPersian(text), want);
-for (const [key, phrase] of Object.entries(tajikPhrases)) {
-  const left = tajikPersian(spokenTajik(phrase)).match(/[а-яёӣӯқғҳҷ]/g);
-  if (left) same(left.join(''), `${key}: only Persian letters`);
 }
 
 same(russianSpelling('Ҷамшед қарз надорад, фурӯши рӯз, сӣ ғалла'), 'джамшед карз надорад, фуруши руз, си галла');

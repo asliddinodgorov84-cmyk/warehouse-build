@@ -120,8 +120,8 @@ export async function login(username: string, password: string) {
   return payload as { token: string; user: BossUser };
 }
 
-/** Server speech: Uzbek (Sardor, Uzbek Latin), Tajik in Persian script (Dilara, lang=fa) or in Uzbek Latin (Madina, lang=tg). */
-export async function speechAudio(token: string, text: string, lang?: 'tg' | 'fa') {
+/** Server speech: Uzbek (Sardor, Uzbek Latin), Tajik in Uzbek Latin (Madina, lang=tg). */
+export async function speechAudio(token: string, text: string, lang?: 'tg') {
   const response = await fetch(`${API}/api/v1/tts?q=${encodeURIComponent(text)}${lang ? `&lang=${lang}` : ''}`, {
     headers: { Authorization: `Bearer ${token}` },
   });

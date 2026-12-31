@@ -6,7 +6,7 @@ import {
   tajikBrand,
 } from '../assistant';
 import { tajikNo, tajikPayment, tajikYes } from '../assistantTajik';
-import { createTapPlayer, russianSpelling, spokenTajik, tajikLatin, tajikPersian, tajikPublic } from '../tajikVoice';
+import { createTapPlayer, russianSpelling, spokenTajik, tajikLatin, tajikPublic } from '../tajikVoice';
 import { translate, type Key, type Lang } from '../i18n';
 import { tajikError } from '../tajik';
 import { usePrefs } from '../prefs';
@@ -304,8 +304,9 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     });
   }
 
-  // Tajik, line by line: the browser's Tajik voice, else the server's Persian voice reading Tajik in Persian
-  // script, else the Uzbek Madina voice reading Uzbek letters, else a Russian voice reading Tajik spelling.
+  // Tajik, line by line: the browser's Tajik voice, else the server's Uzbek Madina voice reading Tajik in
+  // Uzbek letters, else a Russian voice reading Tajik spelling. A Persian voice is never used: it reads
+  // Tajik with an Iranian accent.
   // A line with debts or people's names skips the server: its voice is an outside service.
   // When none of them works the answer simply stays text.
   async function speakTajik(text: string, voices: SpeechSynthesisVoice[], mine: number) {
@@ -326,16 +327,13 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
       const spoken = spokenTajik(line);
       let heard = false;
       if (key && tajikPublic(line, brands)) {
-        for (const [written, voice] of [[tajikPersian(spoken), 'fa'], [tajikLatin(spoken), 'tg']] as const) {
-          try {
-            const blob = await speechAudio(key, written, voice);
+        try {
+            const blob = await speechAudio(key, tajikLatin(spoken), 'tg');
             if (turn.current !== mine || !voiceRef.current) return;
             await played(tajikPlayer.current?.audio ?? new Audio(), URL.createObjectURL(blob), mine);
             heard = true;
-            break;
-          } catch {
-            if (turn.current !== mine || !voiceRef.current) return;
-          }
+        } catch {
+          if (turn.current !== mine || !voiceRef.current) return;
         }
       }
       if (!heard && ru) await uttered(russianSpelling(spoken), ru, mine);
