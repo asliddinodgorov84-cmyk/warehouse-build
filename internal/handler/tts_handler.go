@@ -16,7 +16,12 @@ import (
 	"go.uber.org/zap"
 )
 
-const speechVoice = "uz-UZ-SardorNeural"
+const (
+	speechVoice = "uz-UZ-SardorNeural"
+	// edge-tts has no Tajik voice. Madina reads Tajik written in Uzbek letters: on 16 real answers one
+	// speech recogniser misheard over four times fewer letters than with the Russian voice.
+	tajikSpeechVoice = "uz-UZ-MadinaNeural"
+)
 
 // Two syntheses at a time keep the small Render instance responsive.
 var speechSlots = make(chan struct{}, 2)
@@ -51,14 +56,19 @@ func (c *speechCache) put(key string, audio []byte) {
 }
 
 // speech reads Uzbek (Latin script) text aloud with the uz-UZ-SardorNeural voice through the
-// edge-tts tool installed in the Docker image. TTS_COMMAND overrides the tool path.
+// edge-tts tool installed in the Docker image. With lang=tg the text is Tajik and Madina reads it.
+// TTS_COMMAND overrides the tool path.
 func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {
 	text := strings.TrimSpace(r.URL.Query().Get("q"))
 	if text == "" || utf8.RuneCountInString(text) > 3000 {
 		h.respondError(w, http.StatusBadRequest, "text is required (up to 3000 characters)", "BAD_REQUEST", nil)
 		return
 	}
-	sum := sha256.Sum256([]byte(text))
+	voice := speechVoice
+	if r.URL.Query().Get("lang") == "tg" {
+		voice = tajikSpeechVoice
+	}
+	sum := sha256.Sum256([]byte(voice + "\n" + text))
 	key := hex.EncodeToString(sum[:])
 	if audio, ok := spoken.get(key); ok {
 		writeSpeech(w, audio)
@@ -91,7 +101,7 @@ func (h *Handler) speech(w http.ResponseWriter, r *http.Request) {
 	if tool == "" {
 		tool = "edge-tts"
 	}
-	cmd := exec.CommandContext(ctx, tool, "--voice", speechVoice, "--file", in, "--write-media", out)
+	cmd := exec.CommandContext(ctx, tool, "--voice", voice, "--file", in, "--write-media", out)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		h.logger.Warn("Speech synthesis failed", zap.Error(err), zap.String("output", strings.TrimSpace(string(output))))
 		h.respondError(w, http.StatusServiceUnavailable, "voice is unavailable", "VOICE_UNAVAILABLE", nil)

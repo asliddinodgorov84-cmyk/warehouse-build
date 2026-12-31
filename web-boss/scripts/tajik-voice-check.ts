@@ -3,7 +3,7 @@
 import { tajikPhrases } from '../src/assistantTajik';
 import type { Desk } from '../src/api';
 import { ask, say } from '../src/assistant';
-import { russianSpelling, spokenTajik, tajikNumber, tajikPublic } from '../src/tajikVoice';
+import { russianSpelling, spokenTajik, tajikLatin, tajikNumber, tajikPublic } from '../src/tajikVoice';
 
 let failed = 0;
 function same(got: string, want: string) {
@@ -34,6 +34,18 @@ for (const [text, want] of lines) same(spokenTajik(text), want);
 for (const [key, phrase] of Object.entries(tajikPhrases)) {
   const spoken = spokenTajik(phrase.replace(/\{(date|due)\}/g, '27.12').replace(/\{late\}/g, '').replace(/\{\w+\}/g, '12'));
   if (/\d|[()«»—\n]|[,:.] ?[,.]/.test(spoken)) same(spoken, `${key}: no digits, brackets or doubled marks`);
+}
+
+const latin: [string, string][] = [
+  ['Боқимонда: сесаду ҳафтод халта', 'boqimonda: sesadu haftod xalta'],
+  ['Ҷамъ, маълум, яъне', 'jam’, ma’lum, ya’ne'],
+  ['Фурӯши имрӯз ба маблағи як миллион', 'furoʻshi imroʻz ba mablagʻi yak million'],
+  ['Ҳеҷ чиз, ёздаҳ, сию се, фоида, медиҳем, ояндаи ем', 'hej chiz, yozdah, siyu se, foida, medihem, oyandai yem'],
+];
+for (const [text, want] of latin) same(tajikLatin(text), want);
+for (const [key, phrase] of Object.entries(tajikPhrases)) {
+  const left = tajikLatin(spokenTajik(phrase)).match(/[^\x20-\x7eʻ’]/g);
+  if (left) same(left.join(''), `${key}: only Latin letters`);
 }
 
 same(russianSpelling('Ҷамшед қарз надорад, фурӯши рӯз, сӣ ғалла'), 'джамшед карз надорад, фуруши руз, си галла');

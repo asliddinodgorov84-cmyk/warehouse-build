@@ -121,23 +121,9 @@ export async function login(username: string, password: string) {
 }
 
 /** Uzbek speech from the server voice (uz-UZ-SardorNeural); text is in Uzbek Latin. */
-export async function speechAudio(token: string, text: string) {
-  const response = await fetch(`${API}/api/v1/tts?q=${encodeURIComponent(text)}`, {
+export async function speechAudio(token: string, text: string, lang?: 'tg') {
+  const response = await fetch(`${API}/api/v1/tts?q=${encodeURIComponent(text)}${lang ? `&lang=${lang}` : ''}`, {
     headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok || !String(response.headers.get('content-type') || '').startsWith('audio/')) {
-    throw new Error('tts');
-  }
-  return response.blob();
-}
-
-/** Tajik speech from the server voice; the voice key stays on the server. */
-export async function tajikSpeech(token: string, text: string, signal: AbortSignal) {
-  const response = await fetch(`${API}/api/v1/tts`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-    signal,
   });
   if (!response.ok || !String(response.headers.get('content-type') || '').startsWith('audio/')) {
     throw new Error('tts');

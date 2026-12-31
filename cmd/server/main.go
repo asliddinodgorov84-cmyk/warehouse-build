@@ -83,7 +83,7 @@ func main() {
 	// Initialize handlers
 	h := handler.NewHandler(
 		productSvc, receiptSvc, saleSvc, debtSvc,
-		loaderSvc, stockSvc, counterpartySvc, deviceSvc, auditSvc, accountRepo, ledgerRepo, geminiSvc, service.NewTajikVoice(&cfg.TajikVoice), logger,
+		loaderSvc, stockSvc, counterpartySvc, deviceSvc, auditSvc, accountRepo, ledgerRepo, geminiSvc, logger,
 	)
 
 	// Initialize and start debt worker

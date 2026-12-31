@@ -1,7 +1,6 @@
-import { tajikSpeech } from './api';
 import { tajikPhrases } from './assistantTajik';
 
-// Tajik answers as speech: numbers and dates in Tajik words, and a Russian spelling for the last-resort voice.
+// Tajik answers as speech: numbers and dates in Tajik words, and spellings for the voices that read them.
 
 const ones = ['сифр', 'як', 'ду', 'се', 'чор', 'панҷ', 'шаш', 'ҳафт', 'ҳашт', 'нӯҳ', 'даҳ', 'ёздаҳ', 'дувоздаҳ', 'сездаҳ',
   'чордаҳ', 'понздаҳ', 'шонздаҳ', 'ҳабдаҳ', 'ҳаждаҳ', 'нуздаҳ'];
@@ -55,6 +54,21 @@ export function spokenTajik(text: string) {
     .trim();
 }
 
+const latinLetters: Record<string, string> = {
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
+  н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'x', ц: 's', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '’',
+  ы: 'i', ь: '', э: 'e', ю: 'yu', я: 'ya', ӣ: 'i', ӯ: 'oʻ', қ: 'q', ғ: 'gʻ', ҳ: 'h', ҷ: 'j',
+};
+
+/**
+ * No free service has a Tajik voice. The Uzbek one has the same қ, ғ, ҳ, ҷ and ӯ sounds and reads Latin
+ * script, so Tajik is written for it in Uzbek letters.
+ */
+export function tajikLatin(text: string) {
+  return text.toLowerCase().replace(/[а-яёӣӯқғҳҷ]/g, (letter, at: number, all: string) => (
+    letter === 'е' && !/[бвгджзйклмнпрстфхцчшщқғҳҷ]/.test(all[at - 1] ?? '') ? 'ye' : latinLetters[letter] ?? letter));
+}
+
 const russianLetters: Record<string, string> = { ӣ: 'и', ӯ: 'у', қ: 'к', ғ: 'г', ҳ: 'х', ҷ: 'дж' };
 
 /** A Russian voice skips Tajik letters, so they are written with the nearest Russian ones. */
@@ -86,25 +100,9 @@ export function createTapPlayer() {
   };
 }
 
-const savedVoice = 'wh-tajik-voice-1';
-
-/**
- * The greeting is the same every time, so its sound is kept in the browser: asking for it on every
- * visit would use up the free monthly quota.
- */
-export async function tajikAudio(token: string, text: string, signal: AbortSignal, keep: boolean) {
-  const store = keep && 'caches' in window ? await caches.open(savedVoice).catch(() => null) : null;
-  const name = `/tajik-voice/${encodeURIComponent(text)}`;
-  const saved = await store?.match(name).catch(() => undefined);
-  if (saved) return saved.blob();
-  const blob = await tajikSpeech(token, text, signal);
-  await store?.put(name, new Response(blob)).catch(() => undefined);
-  return blob;
-}
-
 type TajikPhrase = keyof typeof tajikPhrases;
 
-// The outside voice service keeps what it is sent, so answers about debts and people never go there.
+// The server voice is an outside service (Microsoft), so answers about debts and people never go there.
 // Only these phrases may; a new phrase stays private until it is added here.
 const publicPhrases: TajikPhrase[] = [
   'greet', 'welcome', 'help', 'offTopic', 'bossOnly', 'loading', 'signedOut', 'failed',

@@ -14,7 +14,6 @@ type Config struct {
 	Push          PushConfig
 	Worker        WorkerConfig
 	Gemini        GeminiConfig
-	TajikVoice    TajikVoiceConfig
 	LoginPassword string
 }
 
@@ -22,12 +21,6 @@ type Config struct {
 type GeminiConfig struct {
 	APIKey string
 	Model  string
-}
-
-// TajikVoiceConfig is the Saidzoda AI voice for Tajik answers. The key never goes to the browser.
-type TajikVoiceConfig struct {
-	APIKey string
-	Voice  string // empty means the service's default voice
 }
 
 type ServerConfig struct {
@@ -112,10 +105,6 @@ func Load() *Config {
 		Gemini: GeminiConfig{
 			APIKey: strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
 			Model:  getEnv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-		},
-		TajikVoice: TajikVoiceConfig{
-			APIKey: strings.TrimSpace(os.Getenv("TAJIK_TTS_KEY")),
-			Voice:  getEnv("TAJIK_TTS_VOICE", ""),
 		},
 		LoginPassword: loginPassword,
 	}
