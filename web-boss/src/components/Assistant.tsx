@@ -42,6 +42,11 @@ const taps: { label: Key; boss: boolean }[] = [
 
 const voiceKey = 'wh_voice';
 
+/** Microphone recognition sometimes writes the same Tajik word several times. */
+function oneTajikWord(text: string) {
+  return text.replace(/([\p{L}][\p{L}'’ʻ-]*)(?:[\s,.;:!?…]+\1)+/giu, '$1');
+}
+
 let noteSeq = 0;
 const nextId = () => {
   noteSeq += 1;
@@ -428,11 +433,12 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
     rec.onresult = (event: any) => {
       const result = event.results?.[event.results.length - 1];
       const said = String(result?.[0]?.transcript || '').trim();
-      if (!said) return;
-      setDraft(said);
+      const heard = lang === 'tg' ? oneTajikWord(said) : said;
+      if (!heard) return;
+      setDraft(heard);
       if (result.isFinal) {
         stopListening();
-        void push(said);
+        void push(heard);
       }
     };
     rec.onerror = (event: any) => {
@@ -468,7 +474,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   }
 
   async function push(question: string) {
-    const text = question.trim();
+    const text = (lang === 'tg' ? oneTajikWord(question) : question).trim();
     if (!text) return;
     setDraft('');
     setOpen(true);

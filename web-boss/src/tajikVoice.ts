@@ -40,6 +40,13 @@ function decimal(whole: number, digits: string) {
 export function spokenTajik(text: string) {
   return text
     .replace(/(\d{1,2})\.(\d{2})(?:\.\d{4})?(?!\d)/g, (all, day: string, month: string) => (months[Number(month) - 1] ? `${ordinal(Number(day))}и ${months[Number(month) - 1]}` : all))
+    // Screen dates are «31 декабр»: the day is ordinal, «сию якуми декабр», and a year is «соли …».
+    .replace(new RegExp(`(?<!\\d)(\\d{1,2})\\s+(${months.join('|')})(?![а-яёӣӯқғҳҷ])(?:\\s+(\\d{4})(?!\\d))?`, 'g'), (all, day: string, month: string, year?: string) => {
+      const n = Number(day);
+      if (n < 1 || n > 31) return all;
+      const spoken = `${ordinal(n)}и ${month}`;
+      return year ? `${spoken}и соли ${tajikNumber(Number(year))}` : spoken;
+    })
     .replace(/(\d{1,2}):(\d{2})/g, (_all, hour: string, minute: string) => (Number(minute) ? `${linked(tajikNumber(Number(hour)))} ${tajikNumber(Number(minute))} дақиқа` : tajikNumber(Number(hour))))
     .replace(/(\d)\s*т(?=[\s.,)!?:]|$)/g, '$1 тонна')
     .replace(/(^|[^а-яёӣӯқғҳҷ])[МM][\s-]?(?=\d{3}(?!\d))/gi, '$1эм ')
