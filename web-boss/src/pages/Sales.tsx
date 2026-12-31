@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { createSale, findOrCreateParty } from '../api';
 import { Empty, errorText, Field, PageProps, Seg } from '../components/ui';
 import { usePrefs } from '../prefs';
-import { bags, bagsPerTon, inDays, localDay, localInput, money, partyIndex, productIndex, tons } from './format';
+import { bags, bagsPerTon, inDays, localDay, localInput, money, partyIndex, productIndex, shownBrand, shownDay, tons } from './format';
 import { BrandSelect, QtyField, toTons, Unit } from './shared';
 
 export function lastPriceTon(sales: Record<string, any>[], productId: number) {
@@ -136,7 +136,7 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
                 <li key={row.id}>
                   <div>
                     <b>{buyers.get(Number(row.buyer_id)) || '—'}</b>
-                    <span className="sub">{String(row.doc_date).slice(0, 10)} · {rowProduct?.name || '—'}</span>
+                    <span className="sub">{shownDay(row.doc_date)} · {rowProduct?.name ? shownBrand(rowProduct.name) : '—'}</span>
                   </div>
                   <div className="end">
                     <b>{bags(Number(row.qty_ton) * rowPerTon)} {t('bags')}</b>

@@ -3,7 +3,7 @@ import { send } from '../api';
 import { Empty, Field, PageProps, Sheet } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { shownError } from '../tajik';
-import { bags, bagsPerTon, money, productIndex, tons } from './format';
+import { bags, bagsPerTon, money, productIndex, shownBrand, tons } from './format';
 
 export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
   const { t } = usePrefs();
@@ -78,7 +78,7 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
           return (
             <article key={row.id} className="card tile" style={{ animationDelay: `${index * 60}ms` }}>
               <div className="tile-top">
-                <h3>{row.name}</h3>
+                <h3>{shownBrand(row.name)}</h3>
                 <span className={row.low ? 'pill strong' : 'pill'}>{row.low ? t('low') : t('ok')}</span>
               </div>
               <div className="big">{bags(row.stockBags)} <small className="muted">{t('bags')}</small></div>

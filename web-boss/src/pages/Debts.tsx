@@ -3,7 +3,7 @@ import { Row, send } from '../api';
 import { Empty, errorText, Field, PageProps, Seg, Sheet, useRemote } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
-import { dateTime, localInput, money } from './format';
+import { dateTime, localInput, money, shownBrand } from './format';
 
 type Method = 'cash' | 'card' | 'transfer';
 
@@ -110,7 +110,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
               <div>
                 <b>{row.buyer_name}</b>
                 <span className="sub">
-                  {row.product_name} · {t('debtTaken')}: {money(row.amount_money)} {t('sum')}
+                  {shownBrand(row.product_name)} · {t('debtTaken')}: {money(row.amount_money)} {t('sum')}
                   {row.buyer_phone && <> · {row.buyer_phone}</>}
                 </span>
                 <span className="sub">

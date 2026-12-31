@@ -3,7 +3,7 @@ import { Row, send } from '../api';
 import { Empty, errorText, PageProps, useRemote } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
-import { bags, bagsPerTon, productIndex } from './format';
+import { bags, bagsPerTon, productIndex, shownBrand, shownDay } from './format';
 
 function signed(value: number) {
   const text = bags(Math.abs(value));
@@ -71,7 +71,7 @@ export function Inventory({ desk, token, onChanged, toast }: PageProps) {
                   const diff = typed === '' ? null : Number(typed) - row.bookBags;
                   return (
                     <tr key={row.id}>
-                      <td>{row.name}</td>
+                      <td>{shownBrand(row.name)}</td>
                       <td className="num">{bags(row.bookBags)} {t('bags')}</td>
                       <td className="num">
                         <input type="number" min="0" step="1" value={typed} aria-label={`${t('actualQty')}: ${row.name}`}
@@ -104,8 +104,8 @@ export function Inventory({ desk, token, onChanged, toast }: PageProps) {
             return (
               <li key={row.id}>
                 <div>
-                  <b>{row.product_name}</b>
-                  <span className="sub">{row.count_date} · {t('bookQty')}: {bags(Number(row.book_ton) * perTon)} · {t('actualQty')}: {bags(Number(row.actual_ton) * perTon)}</span>
+                  <b>{shownBrand(row.product_name)}</b>
+                  <span className="sub">{shownDay(row.count_date)} · {t('bookQty')}: {bags(Number(row.book_ton) * perTon)} · {t('actualQty')}: {bags(Number(row.actual_ton) * perTon)}</span>
                 </div>
                 <div className="end">
                   <b>{Math.abs(diff) < 0.05 ? t('noDiff') : `${signed(diff)} ${t('bags')}`}</b>

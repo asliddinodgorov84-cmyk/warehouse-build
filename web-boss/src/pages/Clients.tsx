@@ -3,7 +3,7 @@ import { Row } from '../api';
 import { Empty, PageProps, useRemote } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
-import { bags, dateTime, money, tons } from './format';
+import { bags, dateTime, money, shownBrand, shownDay, tons } from './format';
 
 function ClientCard({ token, id, onBack }: { token: string; id: number; onBack: () => void }) {
   const { t } = usePrefs();
@@ -39,8 +39,8 @@ function ClientCard({ token, id, onBack }: { token: string; id: number; onBack: 
             {sales.map((row) => (
               <li key={row.id}>
                 <div>
-                  <b>{row.product_name}</b>
-                  <span className="sub">{row.doc_date} · {bags(Number(row.qty_ton) * Number(row.conversion_factor || 20))} {t('bags')} · {tons(row.qty_ton)} {t('tons')}</span>
+                  <b>{shownBrand(row.product_name)}</b>
+                  <span className="sub">{shownDay(row.doc_date)} · {bags(Number(row.qty_ton) * Number(row.conversion_factor || 20))} {t('bags')} · {tons(row.qty_ton)} {t('tons')}</span>
                 </div>
                 <div className="end">
                   <b>{money(row.total_amount)}</b>
@@ -88,7 +88,7 @@ function ClientCard({ token, id, onBack }: { token: string; id: number; onBack: 
 }
 
 export function Clients({ token }: PageProps) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const [raw, loading] = useRemote<Row[]>(token, '/ledger/clients', []);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<number | null>(null);
@@ -111,11 +111,11 @@ export function Clients({ token }: PageProps) {
               onKeyDown={(event) => event.key === 'Enter' && setOpen(Number(row.id))}>
               <div>
                 <b>{row.name}</b>
-                <span className="sub">{[row.phone, row.last_date].filter(Boolean).join(' · ')}</span>
+                <span className="sub">{[row.phone, row.last_date ? shownDay(row.last_date) : ''].filter(Boolean).join(' · ')}</span>
               </div>
               <div className="end">
                 <b>{money(row.bought_money)} {t('sum')}</b>
-                <span className="sub">{Number(row.debt_remain) > 0 ? `${t('totalDebt')}: ${money(row.debt_remain)}` : '\u00a0'}</span>
+                <span className="sub">{Number(row.debt_remain) > 0 ? `${t('totalDebt')}: ${money(row.debt_remain)}${lang === 'tg' ? ` ${t('sum')}` : ''}` : '\u00a0'}</span>
               </div>
             </li>
           ))}

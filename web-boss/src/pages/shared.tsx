@@ -1,7 +1,7 @@
 import { Row } from '../api';
 import { Field, Seg } from '../components/ui';
 import { usePrefs } from '../prefs';
-import { bags, bagsPerTon, tons } from './format';
+import { bags, bagsPerTon, shownBrand, tons } from './format';
 
 export type Unit = 'bags' | 'tons';
 
@@ -19,7 +19,7 @@ export function BrandSelect({ products, stock, value, onChange }: {
         <option value="">{t('pickBrand')}</option>
         {products.map((product) => (
           <option key={product.id} value={product.id}>
-            {product.name} — {bags((left.get(Number(product.id)) || 0) * bagsPerTon(product))} {t('bags')}
+            {shownBrand(product.name)} — {bags((left.get(Number(product.id)) || 0) * bagsPerTon(product))} {t('bags')}
           </option>
         ))}
       </select>

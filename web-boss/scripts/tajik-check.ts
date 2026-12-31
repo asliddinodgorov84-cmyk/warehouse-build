@@ -96,9 +96,9 @@ for (const [list, parse] of [[drafts, parseSale], [receipts, parseReceipt]] as c
 check(tajikYes('Ҳа') && tajikYes('Бале!') && tajikNo('Не') && tajikNo('бекор кун'), 'yes/no');
 check(tajikPayment('пардохт') === false && tajikPayment('ба насия') === true && tajikPayment('пардохт накард') === true, 'payment');
 check(language('what', 'tg') === 'tg' && language('Сколько?', 'uz') === 'ru', 'reply language');
-check(tajikError('недостаточно остатка: есть 2.000 т') === 'Боқимонда кам аст: 2.000 тонна ҳаст', 'error', tajikError('недостаточно остатка: есть 2.000 т'));
+check(tajikError('недостаточно остатка: есть 2.000 т') === 'Боқимонда кам аст: 2 тонна ҳаст', 'error', tajikError('недостаточно остатка: есть 2.000 т'));
 check(tajikError('something new') === 'something new', 'unknown error kept');
-check(tajikNotice('Отчёт за 29.12.2026.\nВ кассе 500 сум.') === 'Ҳисобот барои 29.12.2026.\nДар хазина 500 сум.', 'notice');
+check(tajikNotice('Отчёт за 29.12.2026.\nВ кассе 500 сум.') === 'Ҳисобот барои 29 декабр 2026.\nДар хазина 500 сум.', 'notice');
 
 async function main() {
   const ctx = { desk, token: 't', boss: true, uiLang: 'tg' as const };

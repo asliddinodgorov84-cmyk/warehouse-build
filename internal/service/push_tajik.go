@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -48,11 +49,59 @@ var tajikPushRules = []pushRule{
 
 	rule("Оператору: срок долга наступил", "Ба оператор: мӯҳлати насия расид"),
 	rule("Покупатель: (.*)", "Харидор: ${1}"),
-	rule("Сумма: ([0-9.]+) т \\((.*)\\)", "Маблағ: ${1} т (${2})"),
+	rule("Сумма: ([0-9.]+) т \\((.*)\\)", "Маблағ: ${1} тонна (${2})"),
 	rule("Срок: (.*)", "Мӯҳлат: ${1}"),
 	rule("Прошло: ([0-9]+)h([0-9]+)m[0-9.]+s", "Гузашт: ${1} соат ${2} дақиқа."),
 	rule("Прошло: ([0-9]+)m[0-9.]+s", "Гузашт: ${1} дақиқа."),
 	rule("Прошло: ([0-9.]+)s", "Гузашт: ${1} сония"),
+}
+
+var (
+	pushDay   = regexp.MustCompile(`\b(\d{2})\.(\d{2})\.(\d{4})\b`)
+	pushISO   = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?\b`)
+	pushTons  = regexp.MustCompile(`(-?\d+)\.(\d+)\s*(?:тонна|т)($|[^0-9A-Za-zА-Яа-яЁё])`)
+	pushBrand = regexp.MustCompile(`(^|\s)[Цц]емент(\s|$)`)
+)
+
+var pushMonths = []string{"январ", "феврал", "март", "апрел", "май", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"}
+
+func pushShown(text string) string {
+	text = pushDay.ReplaceAllStringFunc(text, func(found string) string {
+		parts := pushDay.FindStringSubmatch(found)
+		month := 0
+		fmt.Sscanf(parts[2], "%d", &month)
+		day := 0
+		fmt.Sscanf(parts[1], "%d", &day)
+		if month < 1 || month > 12 {
+			return found
+		}
+		return fmt.Sprintf("%d %s %s", day, pushMonths[month-1], parts[3])
+	})
+	text = pushISO.ReplaceAllStringFunc(text, func(found string) string {
+		parts := pushISO.FindStringSubmatch(found)
+		month, day, hour := 0, 0, 0
+		fmt.Sscanf(parts[2], "%d", &month)
+		fmt.Sscanf(parts[3], "%d", &day)
+		if month < 1 || month > 12 {
+			return found
+		}
+		shown := fmt.Sprintf("%d %s", day, pushMonths[month-1])
+		if parts[4] == "" {
+			return shown
+		}
+		fmt.Sscanf(parts[4], "%d", &hour)
+		return fmt.Sprintf("%s, соати %d:%s", shown, hour, parts[5])
+	})
+	text = pushTons.ReplaceAllStringFunc(text, func(found string) string {
+		parts := pushTons.FindStringSubmatch(found)
+		frac := strings.TrimRight(parts[2], "0")
+		shown := parts[1] + " тонна"
+		if frac != "" {
+			shown = parts[1] + "," + frac + " тонна"
+		}
+		return shown + parts[3]
+	})
+	return pushBrand.ReplaceAllString(text, "${1}Сементи${2}")
 }
 
 // TajikPush translates a push text line by line.
@@ -66,5 +115,5 @@ func TajikPush(text string) string {
 			}
 		}
 	}
-	return strings.Join(lines, "\n")
+	return pushShown(strings.Join(lines, "\n"))
 }

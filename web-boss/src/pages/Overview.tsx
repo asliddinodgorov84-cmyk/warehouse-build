@@ -3,7 +3,7 @@ import { Desk } from '../api';
 import { BarPoint, Bars } from '../components/Bars';
 import { useCountUp } from '../motion';
 import { usePrefs } from '../prefs';
-import { bags, bagsPerTon, dayKey, lastDays, localDay, money, partyIndex, productIndex, sum } from './format';
+import { bags, bagsPerTon, dayKey, lastDays, localDay, money, partyIndex, productIndex, shownBrand, shownDay, sum } from './format';
 
 function Metric({ label, value, hint, delayMs, format }: {
   label: string;
@@ -49,14 +49,14 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
   return (
     <div className="board">
       <p className="board-hello">{t('hello', { name })}</p>
-      <p className="board-date muted">{t('today')} · {today}</p>
+      <p className="board-date muted">{t('today')} · {shownDay(today)}</p>
 
       {alerts.map((row) => {
         const factor = Number(row.conversion_factor || 20);
         return (
           <div className="alert-strip" key={row.id}>
             {t('alertLow', {
-              name: row.product_name,
+              name: shownBrand(row.product_name),
               left: `${bags(Number(row.stock_ton) * factor)} ${t('bags')}`,
               min: `${bags(Number(row.min_ton) * factor)} ${t('bags')}`,
             })}
@@ -102,7 +102,7 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
               <li key={row.id}>
                 <div>
                   <b>{buyers.get(Number(row.buyer_id)) || '—'}</b>
-                  <span className="sub">{products.get(Number(row.product_id))?.name || '—'}</span>
+                  <span className="sub">{shownBrand(products.get(Number(row.product_id))?.name) || '—'}</span>
                 </div>
                 <div className="end">
                   <b>{bags(Number(row.qty_ton) * perTon(row.product_id))} {t('bags')}</b>
@@ -121,7 +121,7 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
               <li key={row.id}>
                 <div>
                   <b>{row.buyer_name || '—'}</b>
-                  <span className="sub">{String(row.due_at || '').slice(0, 10)}</span>
+                  <span className="sub">{shownDay(row.due_at)}</span>
                 </div>
                 <b className="end">{money(row.amount_money)} {t('sum')}</b>
               </li>

@@ -44,19 +44,19 @@ export const tg: Partial<Record<Key, string>> = {
   stockHint: 'маркаҳо: {n}',
   stockNone: 'маълумоти боқимонда нест',
   debtsTotal: 'Насияи мизоҷон',
-  debtsHint: 'кушода: {n}, дер: {late}',
+  debtsHint: 'кушода: {n}, мӯҳлаташон гузаштааст: {late}',
   debtsNone: 'насияи кушода нест',
   weekChart: 'Фурӯш дар ҳафт рӯз, халта',
   soldToday: 'Имрӯз фурӯхта шуд',
   noSalesToday: 'Имрӯз фурӯш нест',
-  overdue: 'Дер шудааст',
-  noOverdue: 'Насияи дершуда нест',
+  overdue: 'Мӯҳлат гузаштааст',
+  noOverdue: 'Насияе, ки мӯҳлаташ гузашта бошад, нест',
   lowStockTitle: 'Боқимонда аз ҳадди ақал кам аст',
 
   brandCol: 'Марка',
   bags: 'халта',
   bagsLong: 'Халта',
-  tons: 'т',
+  tons: 'тонна',
   tonsLong: 'Тонна',
   minimum: 'Ҳадди ақал',
   status: 'Ҳолат',
@@ -114,7 +114,7 @@ export const tg: Partial<Record<Key, string>> = {
   payReason: 'Эзоҳ ба пардохт',
   noDebts: 'Насияи кушода нест',
   oldDebt: 'қарзи кӯҳна',
-  daysLate: '{n} рӯз дер',
+  daysLate: '{n} рӯз аз мӯҳлат гузаштааст',
   whoOwes: 'Кӣ чанд қарз дорад',
   changeDue: 'Мӯҳлат',
   method: 'Тарзи пардохт',
@@ -154,7 +154,7 @@ export const tg: Partial<Record<Key, string>> = {
   noWriteoffs: 'Ҳоло чизе соқит нашудааст',
 
   inventoryTitle: 'Санҷиши анбор',
-  inventoryHint: 'Халтаҳои анборро шуморед ва миқдори воқеиро нависед. Система фарқро аз ҳисоб нишон медиҳад.',
+  inventoryHint: 'Халтаҳои анборро шуморед ва миқдори воқеиро нависед. Барнома фарқи онро аз ҳисоб нишон медиҳад.',
   bookQty: 'Аз рӯи ҳисоб',
   actualQty: 'Воқеан',
   diff: 'Фарқ',
@@ -288,7 +288,11 @@ const errorRules: Rule[] = [
 /** Server and browser errors in Tajik; an unknown message stays as it came. */
 export function tajikError(message: string) {
   const text = message.trim();
-  for (const [rule, out] of errorRules) if (rule.test(text)) return out.includes('$') ? text.replace(rule, out) : out;
+  for (const [rule, out] of errorRules) {
+    if (!rule.test(text)) continue;
+    const shown = out.includes('$') ? text.replace(rule, out) : out;
+    return tajikShownText(shown);
+  }
   return message;
 }
 
@@ -317,10 +321,27 @@ const noticeRules: Rule[] = [
   [/^… и ещё (\d+)\.$/, '… ва боз $1.'],
 ];
 
+const noticeMonths = ['январ', 'феврал', 'март', 'апрел', 'май', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+
+/** Dates, the ton abbreviation and the stored brand word, as a Tajik reader sees them. */
+export function tajikShownText(text: string) {
+  return text
+    .replace(/\b(\d{2})\.(\d{2})\.(\d{4})\b/g, (_, day, month, year) => `${Number(day)} ${noticeMonths[Number(month) - 1]} ${year}`)
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::\d{2})?)?\b/g, (_, _year, month, day, hour, minute) => {
+      const shown = `${Number(day)} ${noticeMonths[Number(month) - 1]}`;
+      return hour ? `${shown}, соати ${Number(hour)}:${minute}` : shown;
+    })
+    .replace(/(-?\d+)\.(\d+)\s*(?:тонна|т)(?=$|[^0-9A-Za-zА-Яа-яЁё])/g, (_, whole, frac) => {
+      const trimmed = String(frac).replace(/0+$/, '');
+      return `${trimmed ? `${whole},${trimmed}` : whole} тонна`;
+    })
+    .replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи');
+}
+
 /** A notice the server stored in Russian, shown in Tajik line by line. */
 export function tajikNotice(text: string) {
-  return text.split('\n').map((line) => {
+  return tajikShownText(text.split('\n').map((line) => {
     const rule = noticeRules.find(([pattern]) => pattern.test(line));
     return rule ? line.replace(rule[0], rule[1]) : line;
-  }).join('\n');
+  }).join('\n'));
 }

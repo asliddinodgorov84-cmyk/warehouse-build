@@ -3,7 +3,7 @@ import { docNumber, findOrCreateParty, Row, send } from '../api';
 import { Empty, errorText, Field, PageProps, useRemote } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
-import { bags, bagsPerTon, localDay, money, productIndex, tons } from './format';
+import { bags, bagsPerTon, localDay, money, productIndex, shownBrand, shownDay, tons } from './format';
 import { BrandSelect, QtyField, toTons, Unit } from './shared';
 
 export function Receipts({ desk, token, onChanged, toast }: PageProps) {
@@ -103,8 +103,8 @@ export function Receipts({ desk, token, onChanged, toast }: PageProps) {
               return (
                 <li key={row.id}>
                   <div>
-                    <b>{row.product_name}</b>
-                    <span className="sub">{row.doc_date} · {row.supplier_name}</span>
+                    <b>{shownBrand(row.product_name)}</b>
+                    <span className="sub">{shownDay(row.doc_date)} · {row.supplier_name}</span>
                   </div>
                   <div className="end">
                     <b>{bags(Number(row.qty_ton) * perTonRow)} {t('bags')}</b>

@@ -5,7 +5,7 @@ import { Empty, PageProps, Seg, useRemote } from '../components/ui';
 import { useCountUp } from '../motion';
 import { usePrefs } from '../prefs';
 import { isScenarioRow } from '../scenarioFilter';
-import { bags, localDay, money, tons } from './format';
+import { bags, localDay, money, shownBrand, shownDay, tons } from './format';
 
 type Period = 'day' | 'month';
 
@@ -28,7 +28,7 @@ export function periodRange(period: Period, day: string, month: string) {
 }
 
 export function Reports({ token, reportDay }: PageProps & { reportDay?: string }) {
-  const { t } = usePrefs();
+  const { t, lang } = usePrefs();
   const [period, setPeriod] = useState<Period>('day');
   const [day, setDay] = useState(reportDay || localDay());
   const [month, setMonth] = useState((reportDay || localDay()).slice(0, 7));
@@ -67,7 +67,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
   return (
     <div className="page">
       <div className="panel-head">
-        <div className="page-head"><h1>{t('reportsTitle')}</h1><p className="muted">{from === to ? from : `${from} — ${to}`}</p></div>
+        <div className="page-head"><h1>{t('reportsTitle')}</h1><p className="muted">{from === to ? shownDay(from) : `${shownDay(from)} — ${shownDay(to)}`}</p></div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Seg value={period} onChange={setPeriod} options={[{ value: 'day', label: t('day') }, { value: 'month', label: t('month') }]} />
           {period === 'day'
@@ -77,7 +77,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
       </div>
 
       <section className="cards" key={`${from}-${to}`}>
-        <Figure label={t('revenue')} value={revenue} delay={0} format={(n) => `${money(n)} ${t('sum')}`} hint={`${t('paidPart')}: ${money(total('paid'))} · ${t('creditPart')}: ${money(total('credit'))}`} />
+        <Figure label={t('revenue')} value={revenue} delay={0} format={(n) => `${money(n)} ${t('sum')}`} hint={`${t('paidPart')}: ${money(total('paid'))}${lang === 'tg' ? ` ${t('sum')}` : ''} · ${t('creditPart')}: ${money(total('credit'))}${lang === 'tg' ? ` ${t('sum')}` : ''}`} />
         <Figure label={t('profit')} value={profit} delay={120} format={(n) => `${money(n)} ${t('sum')}`} hint={`${t('cost')}: ${money(cost)} ${t('sum')}`} />
         <Figure label={t('soldQty')} value={soldBags} delay={240} format={(n) => `${bags(Math.round(n))} ${t('bags')}`} hint={`${tons(total('qty_ton'))} ${t('tons')} · ${t('salesCount')}: ${total('sales_count')}`} />
         <Figure label={t('writtenOff')} value={writeoffBags} delay={360} format={(n) => `${bags(Math.round(n))} ${t('bags')}`} />
@@ -114,7 +114,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
                   const margin = hasCost && Number(row.cost) > 0 ? (Number(row.profit) / Number(row.cost)) * 100 : null;
                   return (
                     <tr key={row.product_id}>
-                      <td>{row.product_name}</td>
+                      <td>{shownBrand(row.product_name)}</td>
                       <td className="num">{bags(Number(row.qty_ton) * perTon)} {t('bags')}</td>
                       <td className="num">{money(row.revenue)}</td>
                       <td className="num">{hasCost ? money(Number(row.avg_cost_ton) / perTon) : '—'}</td>
@@ -128,7 +128,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
             </table>
           </div>
         )}
-        {missingCost.length > 0 && <p className="muted">{t('noCostWarn')}: {missingCost.map((row) => row.product_name).join(', ')}</p>}
+        {missingCost.length > 0 && <p className="muted">{t('noCostWarn')}: {missingCost.map((row) => shownBrand(row.product_name)).join(', ')}</p>}
         <p className="muted">{t('costNote')}</p>
       </section>
     </div>

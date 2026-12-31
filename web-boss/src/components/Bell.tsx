@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Desk, send } from '../api';
 import { usePrefs } from '../prefs';
-import { bags, dateTime } from '../pages/format';
+import { bags, dateTime, shownBrand } from '../pages/format';
 import { Empty, Sheet, errorText } from './ui';
 import { tajikNotice } from '../tajik';
 
@@ -100,7 +100,7 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
                     <b>{t('lowStockTitle')}</b>
                     <small className="muted">
                       {t('alertLow', {
-                        name: row.product_name,
+                        name: shownBrand(row.product_name),
                         left: `${bags(Number(row.stock_ton) * factor)} ${t('bags')}`,
                         min: `${bags(Number(row.min_ton) * factor)} ${t('bags')}`,
                       })}

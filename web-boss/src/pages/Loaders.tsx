@@ -1,7 +1,7 @@
 import { Desk, Row } from '../api';
 import { Empty } from '../components/ui';
 import { usePrefs } from '../prefs';
-import { bags, money, tons } from './format';
+import { bags, money, shownHours, tons } from './format';
 
 export function Loaders({ desk }: { desk: Desk }) {
   const { t } = usePrefs();
@@ -31,7 +31,7 @@ export function Loaders({ desk }: { desk: Desk }) {
                     <td>{row.full_name || row.loader_name || row.name || '—'}</td>
                     <td className="num">{tons(row.total_tons)}</td>
                     <td className="num">{bags(Number(row.total_pcs || 0))}</td>
-                    <td className="num">{Number(row.total_hours || 0).toFixed(1)}</td>
+                    <td className="num">{shownHours(row.total_hours)}</td>
                     <td className="num"><b>{money(row.total_earnings)} {t('sum')}</b></td>
                   </tr>
                 ))}

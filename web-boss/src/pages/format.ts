@@ -1,5 +1,16 @@
 import type { Desk, Row } from '../api';
 
+/** Same choice as prefs.tsx. Read here so a list re-renders in the language already saved. */
+function tajikUi() {
+  try {
+    return localStorage.getItem('wh_lang') === 'tg';
+  } catch {
+    return false;
+  }
+}
+
+const tgMonths = ['январ', 'феврал', 'март', 'апрел', 'май', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+
 export function dayKey(value: string) {
   return String(value || '').slice(0, 10);
 }
@@ -29,7 +40,31 @@ export function money(value: unknown) {
 }
 
 export function tons(value: unknown) {
-  return Number(value || 0).toFixed(3);
+  const n = Number(value || 0);
+  if (!tajikUi()) return n.toFixed(3);
+  return Number(n.toFixed(3)).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+}
+
+/** Hours on screen. Tajik uses a comma: «1,5». */
+export function shownHours(value: unknown) {
+  const text = Number(value || 0).toFixed(1);
+  return tajikUi() ? text.replace('.', ',') : text;
+}
+
+/** A calendar day on screen. Tajik: «31 декабр». Logic still uses the ISO day. */
+export function shownDay(value: unknown) {
+  const raw = String(value || '').slice(0, 10);
+  if (!tajikUi()) return raw || String(value || '');
+  const date = new Date(`${raw}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return String(value || '');
+  return `${date.getDate()} ${tgMonths[date.getMonth()]}`;
+}
+
+/** Warehouse brand on screen. Tajik: «Цемент М400» → «Сементи М400». Stored name stays for matching. */
+export function shownBrand(name: unknown) {
+  const text = String(name || '');
+  if (!tajikUi()) return text;
+  return text.replace(/\s*\([^)]*\)/g, '').replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи').trim() || text;
 }
 
 /** Bags per ton for a product; cement bags are usually 50 kg → 20 per ton. */
@@ -55,7 +90,9 @@ export function dateTime(value: string | undefined) {
   if (!value) return '';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 16).replace('T', ' ');
-  return `${localDay(date)} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  if (tajikUi()) return `${date.getDate()} ${tgMonths[date.getMonth()]}, соати ${date.getHours()}:${time.slice(3)}`;
+  return `${localDay(date)} ${time}`;
 }
 
 export function inDays(days: number) {

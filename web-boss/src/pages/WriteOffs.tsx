@@ -3,7 +3,7 @@ import { Row, send } from '../api';
 import { Empty, errorText, Field, PageProps, useRemote } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
-import { bags, bagsPerTon, localDay, productIndex, tons } from './format';
+import { bags, bagsPerTon, localDay, productIndex, shownBrand, shownDay, tons } from './format';
 import { BrandSelect, QtyField, toTons, Unit } from './shared';
 import type { Key } from '../i18n';
 
@@ -82,8 +82,8 @@ export function WriteOffs({ desk, token, onChanged, toast }: PageProps) {
             {withoutScenario(list).map((row) => (
               <li key={row.id}>
                 <div>
-                  <b>{row.product_name}</b>
-                  <span className="sub">{row.doc_date} · {row.reason}</span>
+                  <b>{shownBrand(row.product_name)}</b>
+                  <span className="sub">{shownDay(row.doc_date)} · {row.reason}</span>
                 </div>
                 <div className="end">
                   <b>{bags(Number(row.qty_ton) * bagsPerTon(products.get(Number(row.product_id))))} {t('bags')}</b>

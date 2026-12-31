@@ -976,7 +976,9 @@ export function hints(desk: Desk, lang: Lang, boss: boolean) {
     if (desk.costs.length && noCost.length) items.push(say(lang, 'hintNoCost', { names: noCost.join(', ') }));
   }
   if (!items.length) return say(lang, 'hintsNone');
-  return [say(lang, 'hintsHead'), ...items.map((item) => `— ${item}`)].join('\n');
+  const text = [say(lang, 'hintsHead'), ...items.map((item) => `— ${item}`)].join('\n');
+  // The opening panel shows this text directly, so brand names are already Tajik here.
+  return lang === 'tg' ? tajikAnswer(desk, text) : text;
 }
 
 const intents = {
@@ -1028,7 +1030,10 @@ export async function ask(ctx: AskContext, question: string, forced?: Lang): Pro
   if (intent === 'sale') {
     const sale = parseSale(desk, question, read === 'tg' ? 'tg' : lang);
     if (sale === null) return reply(say(lang, 'offTopic'));
-    if (typeof sale === 'string') return failReply(lang, 'sale', sale, desk, read === 'tg' && lang !== 'tg' ? tajikInput(desk, question).text : question);
+    if (typeof sale === 'string') {
+      const failed = failReply(lang, 'sale', sale, desk, read === 'tg' && lang !== 'tg' ? tajikInput(desk, question).text : question);
+      return lang === 'tg' ? { ...failed, text: tajikAnswer(desk, failed.text) } : failed;
+    }
     return draftReply(lang, 'sale', sale);
   }
 
@@ -1036,7 +1041,10 @@ export async function ask(ctx: AskContext, question: string, forced?: Lang): Pro
     if (!ctx.boss) return reply(say(lang, 'bossOnly'));
     const receipt = parseReceipt(desk, question, read === 'tg' ? 'tg' : lang);
     if (receipt === null) return reply(await receiptsAnswer(ctx, lang));
-    if (typeof receipt === 'string') return failReply(lang, 'receipt', receipt, desk, read === 'tg' && lang !== 'tg' ? tajikInput(desk, question).text : question);
+    if (typeof receipt === 'string') {
+      const failed = failReply(lang, 'receipt', receipt, desk, read === 'tg' && lang !== 'tg' ? tajikInput(desk, question).text : question);
+      return lang === 'tg' ? { ...failed, text: tajikAnswer(desk, failed.text) } : failed;
+    }
     return draftReply(lang, 'receipt', receipt);
   }
 
