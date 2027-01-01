@@ -1368,10 +1368,23 @@ button.primary:hover,
 .login-logo.is-play .logo-door { animation: logo-door 0.72s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .login-logo.is-play .logo-slats { animation: logo-slats 0.72s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .login-logo.is-play .logo-glow { animation: logo-glow 0.4s ease-out 0.68s both; }
+.login-brand > p,
+.login-brand > span { opacity: 1; }
 .login-logo.is-play ~ p,
-.login-logo.is-play ~ span { opacity: 0; }
+.login-logo.is-play ~ span {
+  opacity: 0;
+  transition: none;
+}
 .login-logo.is-reveal ~ p,
-.login-logo.is-reveal ~ span { animation: logo-copy 0.28s ease-out both; }
+.login-logo.is-reveal ~ span {
+  opacity: 1;
+  transition: opacity 0.28s ease-out;
+}
+.login-logo.is-static ~ p,
+.login-logo.is-static ~ span {
+  opacity: 1;
+  transition: none;
+}
 @keyframes logo-roof {
   from { opacity: 0; transform: translateY(-44px); }
   to { opacity: 1; transform: none; }
@@ -1393,17 +1406,15 @@ button.primary:hover,
   42% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.16); }
 }
-@keyframes logo-copy {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .login-logo.is-play .logo-part,
-  .login-logo.is-play .logo-glow,
+  .login-logo.is-play .logo-glow { animation: none; transform: none; }
   .login-logo.is-play ~ p,
   .login-logo.is-play ~ span,
   .login-logo.is-reveal ~ p,
-  .login-logo.is-reveal ~ span { animation: none; opacity: 1; transform: none; }
+  .login-logo.is-reveal ~ span,
+  .login-logo.is-static ~ p,
+  .login-logo.is-static ~ span { opacity: 1; transition: none; }
   .login-logo.is-play .logo-roof,
   .login-logo.is-play .logo-body,
   .login-logo.is-play .logo-door { opacity: 1; }
