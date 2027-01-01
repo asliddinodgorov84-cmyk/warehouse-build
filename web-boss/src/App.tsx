@@ -14,13 +14,11 @@ import { Assistant } from './components/Assistant';
 import { Bell } from './components/Bell';
 import { ErrorCatch } from './components/ErrorCatch';
 import { Logo } from './components/Logo';
-import { Splash } from './components/Splash';
 import { InstallButton } from './components/InstallButton';
 import { usePill, useScrolled } from './pill';
 import { Settings } from './components/Settings';
 import { Toggles } from './components/Toggles';
 import { PageProps, useToast } from './components/ui';
-import { prefersReducedMotion } from './motion';
 import { usePrefs } from './prefs';
 import type { Key } from './i18n';
 import { shownError, tajikAccount } from './tajik';
@@ -83,13 +81,13 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [splash, setSplash] = useState(() => !prefersReducedMotion());
   const [leaving, setLeaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [waking, setWaking] = useState(false);
   const [toastNode, toast] = useToast();
-  const endSplash = useCallback(() => setSplash(false), []);
   const signedIn = Boolean(token && user);
   const boss = isBoss(user);
-  const entered = signedIn && Boolean(desk) && !splash;
+  const entered = signedIn && Boolean(desk);
   const visiblePages = pages.filter((item) => boss || !item.boss);
 
   const openDayReport = useCallback((day: string) => {
@@ -100,6 +98,24 @@ export default function App() {
 
   useEffect(() => {
     document.body.dataset.screen = signedIn ? 'panel' : 'login';
+  }, [signedIn]);
+
+  useEffect(() => {
+    if (signedIn) return;
+    let alive = true;
+    const slow = window.setTimeout(() => {
+      if (alive) setWaking(true);
+    }, 400);
+    fetch('/health', { cache: 'no-store' })
+      .catch(() => undefined)
+      .finally(() => {
+        window.clearTimeout(slow);
+        if (alive) setWaking(false);
+      });
+    return () => {
+      alive = false;
+      window.clearTimeout(slow);
+    };
   }, [signedIn]);
 
   useEffect(() => {
@@ -156,10 +172,11 @@ export default function App() {
       window.setTimeout(() => {
         setLeaving(false);
         setBusy(false);
+        setShowPassword(false);
         setPage(isBoss(payload.user) ? 'overview' : 'sales');
         setToken(payload.token);
         setUser(payload.user);
-      }, prefersReducedMotion() ? 0 : 420);
+      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420);
     } catch {
       setError(t('loginFailed'));
       setBusy(false);
@@ -174,17 +191,10 @@ export default function App() {
     setError('');
   }
 
-  const intro = splash && (
-    <ErrorCatch fallback={null} onError={endSplash}>
-      <Splash onDone={endSplash} />
-    </ErrorCatch>
-  );
-
   if (!token || !user) {
     return (
       <>
-        {intro}
-        <div className={`login${splash ? ' login-wait' : ''}${leaving ? ' login-leave' : ''}`}>
+        <div className={`login${leaving ? ' login-leave' : ''}`}>
           <Backdrop />
           <div className="login-top"><InstallButton /><Toggles /></div>
           <div className="login-brand">
@@ -195,8 +205,43 @@ export default function App() {
           <form className="login-sheet" onSubmit={onLogin}>
             <h1>{t('signInTitle')}</h1>
             <p className="muted">{t('signInHint')}</p>
+            {waking && (
+              <p className="login-wake" role="status">
+                <i className="btn-spin" aria-hidden="true" />
+                {t('serverWaking')}
+              </p>
+            )}
             <input name="username" placeholder={t('login')} autoComplete="username" aria-label={t('login')} />
-            <input name="password" placeholder={t('password')} type="password" autoComplete="current-password" aria-label={t('password')} />
+            <div className="password-field">
+              <input
+                name="password"
+                placeholder={t('password')}
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                aria-label={t('password')}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((open) => !open)}
+              >
+                {showPassword ? (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                    <path d="M9.9 5.1A10.8 10.8 0 0 1 12 5c5 0 9.3 3.1 11 7.5a12.3 12.3 0 0 1-4.2 5.1" />
+                    <path d="M6.1 6.1A12.4 12.4 0 0 0 1 12.5C2.7 16.9 7 20 12 20a10.8 10.8 0 0 0 4.3-.9" />
+                  </svg>
+                ) : (
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M1 12.5C2.7 8.1 7 5 12 5s9.3 3.1 11 7.5C21.3 16.9 17 20 12 20S2.7 16.9 1 12.5Z" />
+                    <circle cx="12" cy="12.5" r="3" />
+                  </svg>
+                )}
+              </button>
+            </div>
             {error && <p className="err">{error}</p>}
             <button className="btn wide" disabled={busy} aria-busy={busy}>
               {busy ? <><i className="btn-spin" aria-hidden="true" />{t('signingIn')}</> : t('signIn')}
@@ -216,7 +261,6 @@ export default function App() {
 
   return (
     <>
-      {intro}
       {toastNode}
       <div className="app app-enter">
         <Backdrop />

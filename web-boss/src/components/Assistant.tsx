@@ -146,7 +146,7 @@ function DraftCard({ desk, draft, onChange, onConfirm, onCancel }: {
           <button type="button" className="btn sm" disabled={draft.state === 'saving' || needPay} onClick={onConfirm}>
             {draft.state === 'saving' ? <i className="btn-spin" aria-hidden="true" /> : t('confirm')}
           </button>
-          <button type="button" className="btn soft sm" disabled={draft.state === 'saving'} onClick={onCancel}>{t('cancel')}</button>
+          <button type="button" className="btn danger sm" disabled={draft.state === 'saving'} onClick={onCancel}>{t('cancel')}</button>
         </div>
       ) : (
         <span className="pill">{draft.state === 'done' ? t('saved') : t('cancel')}</span>
