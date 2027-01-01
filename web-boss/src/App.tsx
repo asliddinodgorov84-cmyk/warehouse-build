@@ -14,6 +14,7 @@ import { Assistant } from './components/Assistant';
 import { Bell } from './components/Bell';
 import { ErrorCatch } from './components/ErrorCatch';
 import { Logo } from './components/Logo';
+import { LoginLogo } from './components/LoginLogo';
 import { InstallButton } from './components/InstallButton';
 import { usePill, useScrolled } from './pill';
 import { Settings } from './components/Settings';
@@ -198,7 +199,7 @@ export default function App() {
           <Backdrop />
           <div className="login-top"><InstallButton /><Toggles /></div>
           <div className="login-brand">
-            <Logo size={68} />
+            <LoginLogo size={68} />
             <p>{t('brand')}</p>
             <span>{t('brandSub')}</span>
           </div>

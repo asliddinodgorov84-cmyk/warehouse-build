@@ -25,6 +25,7 @@ export const tg: Partial<Record<Key, string>> = {
   language: 'Забон',
   theme: 'Мавзӯъ',
   skipIntro: 'Гузаштан аз муқаддима',
+  skipLogo: 'Гузаштан',
   menu: 'Меню',
 
   navOverview: 'Шарҳ',

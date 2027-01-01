@@ -593,7 +593,7 @@ tr.low td:first-child { font-weight: 700; }
   justify-items: center;
   gap: 12px;
   padding: 24px;
-  animation: card-in 0.7s var(--ease) backwards 0.1s;
+  animation: none;
 }
 .login-brand p { font-size: 34px; font-weight: 750; letter-spacing: -0.035em; }
 .login-brand span { color: var(--muted); }
@@ -609,15 +609,10 @@ tr.low td:first-child { font-weight: 700; }
   border: 1px solid var(--line);
   border-bottom: 0;
   box-shadow: var(--shadow-glass);
-  animation: sheet-up 0.8s var(--spring) both 0.25s;
+  animation: none;
 }
 .login-sheet h1 { font-size: 28px; }
-.login-sheet > * { animation: row-in 0.5s var(--ease) backwards; }
-.login-sheet > :nth-child(1) { animation-delay: 0.45s; }
-.login-sheet > :nth-child(2) { animation-delay: 0.5s; }
-.login-sheet > :nth-child(3) { animation-delay: 0.55s; }
-.login-sheet > :nth-child(4) { animation-delay: 0.6s; }
-.login-sheet > :nth-child(n + 5) { animation-delay: 0.65s; }
+.login-sheet > * { animation: none; }
 /* On a phone the round assistant button sits over the sheet; leave room so it never covers «Войти». */
 @media (max-width: 560px) {
   .login-sheet { padding-bottom: calc(100px + var(--safe-bottom)); }
@@ -1106,8 +1101,8 @@ td .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 13px;
 :root[data-theme='dark'] .seg.has-pill button.on,
 :root[data-theme='dark'] td.price { color: #7eb6ff; }
 .stepper button { width: 44px; }
-.login-sheet { animation-duration: 0.45s; }
-.login-sheet > * { animation-delay: 0.12s !important; }
+.login-sheet { animation-duration: 0s; }
+.login-sheet > * { animation-delay: 0s !important; }
 @media (max-width: 700px) {
   .table-wrap { overflow: visible; margin: 0; }
   .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
@@ -1319,4 +1314,99 @@ button.primary:hover,
   .login-brand p { font-size: 28px; }
   .login-sheet { gap: 10px; padding-top: 18px; padding-bottom: 18px; }
   .login-sheet h1 { font-size: 24px; }
+}
+
+/* Logo pieces meet above the login form. Only transform and opacity move. */
+.login-brand, .login-logo, .login-logo-hit, .logo-mark { overflow: visible; }
+.login-logo { position: relative; display: grid; justify-items: center; }
+.login-logo-hit {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.login-logo.is-static .login-logo-hit { cursor: default; }
+.logo-mark { display: block; overflow: visible; }
+.logo-part { transform-box: fill-box; transform-origin: center; }
+.logo-slats { opacity: 0.55; }
+.logo-glow {
+  position: absolute;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 102, 255, 0.72) 0%, rgba(0, 102, 255, 0.2) 46%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+.logo-skip {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.logo-skip:focus-visible, .login-logo-hit:focus-visible {
+  outline: 2px solid #0066ff;
+  outline-offset: 2px;
+}
+.login-logo.is-play .logo-part { will-change: transform, opacity; }
+.login-logo.is-play .logo-roof { animation: logo-roof 0.72s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.login-logo.is-play .logo-body { animation: logo-body 0.72s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.login-logo.is-play .logo-door { animation: logo-door 0.72s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.login-logo.is-play .logo-slats { animation: logo-slats 0.72s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.login-logo.is-play .logo-glow { animation: logo-glow 0.4s ease-out 0.68s both; }
+.login-logo.is-play ~ p,
+.login-logo.is-play ~ span { opacity: 0; }
+.login-logo.is-reveal ~ p,
+.login-logo.is-reveal ~ span { animation: logo-copy 0.28s ease-out both; }
+@keyframes logo-roof {
+  from { opacity: 0; transform: translateY(-44px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes logo-body {
+  from { opacity: 0; transform: translateX(-42px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes logo-door {
+  from { opacity: 0; transform: translateY(38px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes logo-slats {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 0.55; transform: none; }
+}
+@keyframes logo-glow {
+  0% { opacity: 0; transform: scale(0.72); }
+  42% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.16); }
+}
+@keyframes logo-copy {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-logo.is-play .logo-part,
+  .login-logo.is-play .logo-glow,
+  .login-logo.is-play ~ p,
+  .login-logo.is-play ~ span,
+  .login-logo.is-reveal ~ p,
+  .login-logo.is-reveal ~ span { animation: none; opacity: 1; transform: none; }
+  .login-logo.is-play .logo-roof,
+  .login-logo.is-play .logo-body,
+  .login-logo.is-play .logo-door { opacity: 1; }
+  .login-logo.is-play .logo-slats { opacity: 0.55; }
+  .login-logo.is-play .logo-glow { opacity: 0; }
 }

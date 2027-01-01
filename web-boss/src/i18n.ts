@@ -26,6 +26,7 @@ const ru = {
   language: 'Язык',
   theme: 'Тема',
   skipIntro: 'Пропустить заставку',
+  skipLogo: 'Пропустить',
   menu: 'Меню',
 
   navOverview: 'Обзор',
@@ -277,6 +278,7 @@ const uz: Record<Key, string> = {
   language: 'Тил',
   theme: 'Мавзу',
   skipIntro: 'Заставкани ўтказиб юбориш',
+  skipLogo: 'Ўтказиб юбориш',
   menu: 'Меню',
 
   navOverview: 'Умумий',
