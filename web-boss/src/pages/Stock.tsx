@@ -68,27 +68,41 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
             {boss && stockValue > 0 && <> · {t('stockValue')}: {money(stockValue)} {t('sum')}</>}
           </p>
         </div>
-        {boss && <button type="button" className="btn" onClick={() => setAdding(true)}>{t('addBrand')}</button>}
+        {boss && <button type="button" className="btn light" onClick={() => setAdding(true)}>{t('addBrand')}</button>}
       </div>
 
       {rows.length === 0 && <section className="panel"><Empty text={t('noBrands')} /></section>}
-      <div className="tiles">
-        {rows.map((row, index) => {
-          const fill = row.minBags > 0 ? Math.min(1, Math.max(0, row.stockBags / (row.minBags * 3))) : row.stockBags > 0 ? 1 : 0;
-          return (
-            <article key={row.id} className="card tile" style={{ animationDelay: `${index * 60}ms` }}>
-              <div className="tile-top">
-                <h3>{shownBrand(row.name)}</h3>
-                <span className={row.low ? 'pill strong' : 'pill'}>{row.low ? t('low') : t('ok')}</span>
-              </div>
-              <div className="big">{bags(row.stockBags)} <small className="muted">{t('bags')}</small></div>
-              <p className="muted">{tons(row.stockTon)} {t('tons')} · {t('minimum')}: {bags(row.minBags)} {t('bags')}</p>
-              <div className="meter" aria-hidden="true"><i style={{ width: `${fill * 100}%` }} /></div>
-              {boss && row.costBag > 0 && <p className="muted">{t('avgCost')}: {money(row.costBag)} {t('sum')}</p>}
-            </article>
-          );
-        })}
-      </div>
+      {rows.length > 0 && (
+        <section className="panel">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('brandCol')}</th>
+                  <th className="num">{t('qty')}</th>
+                  <th>{t('unit')}</th>
+                  {boss && <th className="num">{t('pricePerBag')}</th>}
+                  <th>{t('status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.id} className={row.low ? 'low' : undefined}>
+                    <td data-label={t('brandCol')}>
+                      <b>{shownBrand(row.name)}</b>
+                      <span className="sub">{tons(row.stockTon)} {t('tons')} · {t('minimum')}: {bags(row.minBags)} {t('bags')}</span>
+                    </td>
+                    <td data-label={t('qty')} className={row.low ? 'num warn' : 'num'}>{bags(row.stockBags)}</td>
+                    <td data-label={t('unit')}>{t('bags')}</td>
+                    {boss && <td data-label={t('pricePerBag')} className="num price">{row.costBag > 0 ? `${money(row.costBag)} ${t('sum')}` : '—'}</td>}
+                    <td data-label={t('status')}><span className={row.low ? 'pill warn' : 'pill'}>{row.low ? t('low') : t('ok')}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {adding && (
         <Sheet title={t('addBrand')} onClose={() => setAdding(false)}>

@@ -106,7 +106,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
         {!loading && debts.length === 0 && <Empty text={t('noDebts')} />}
         <ul className="list">
           {debts.map((row) => (
-            <li key={row.id}>
+            <li key={row.id} className={row.is_overdue ? 'late' : undefined}>
               <div>
                 <b>{row.buyer_name}</b>
                 <span className="sub">
@@ -120,7 +120,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
               <div className="end" style={{ display: 'grid', gap: 6, justifyItems: 'end' }}>
                 <b>{money(row.remain_money)} {t('sum')}</b>
                 <span style={{ display: 'flex', gap: 6 }}>
-                  {row.is_overdue && <span className="pill strong">{t('daysLate', { n: row.days_late })}</span>}
+                  {row.is_overdue && <span className="pill warn">{t('daysLate', { n: row.days_late })}</span>}
                   {Number(row.age_days) > 30 && <span className="pill">{t('oldDebt')}</span>}
                 </span>
                 <span style={{ display: 'flex', gap: 6 }}>

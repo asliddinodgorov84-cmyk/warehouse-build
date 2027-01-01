@@ -41,8 +41,12 @@ export function QtyField({ unit, setUnit, value, setValue, product }: {
   return (
     <div className="field">
       <span>{t('qty')}</span>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <input type="number" min="0" step={unit === 'bags' ? '1' : '0.001'} value={value} onChange={(event) => setValue(event.target.value)} required />
+      <div className="qty-row">
+        <div className="stepper">
+          <button type="button" aria-label="−" onClick={() => setValue(String(Math.max(0, Number((amount - (unit === 'bags' ? 1 : 0.1)).toFixed(3)))))}>−</button>
+          <input type="number" min="0" step={unit === 'bags' ? '1' : '0.001'} value={value} onChange={(event) => setValue(event.target.value)} required />
+          <button type="button" aria-label="+" onClick={() => setValue(String(Number((amount + (unit === 'bags' ? 1 : 0.1)).toFixed(3))))}>+</button>
+        </div>
         <Seg value={unit} onChange={setUnit} options={[{ value: 'bags', label: t('bagsLong') }, { value: 'tons', label: t('tonsLong') }]} />
       </div>
       {amount > 0 && <span className="muted">= {other}</span>}

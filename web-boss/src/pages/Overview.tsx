@@ -14,7 +14,7 @@ function Metric({ label, value, hint, delayMs, format }: {
 }) {
   const shown = useCountUp(value, delayMs);
   return (
-    <article className="card metric" style={{ animationDelay: `${delayMs}ms` }}>
+    <article className={delayMs === 450 ? 'card metric glow' : 'card metric'} style={{ animationDelay: `${delayMs}ms` }}>
       <span>{label}</span>
       <strong>{format(shown)}</strong>
       <span>{hint}</span>
@@ -118,7 +118,7 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
           <ul className="list">
             {desk.overdue.length === 0 && <li className="empty">{t('noOverdue')}</li>}
             {desk.overdue.map((row) => (
-              <li key={row.id}>
+              <li key={row.id} className="late">
                 <div>
                   <b>{row.buyer_name || '—'}</b>
                   <span className="sub">{shownDay(row.due_at)}</span>

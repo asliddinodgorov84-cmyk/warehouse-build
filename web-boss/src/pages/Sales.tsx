@@ -82,7 +82,7 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
     <div className="page">
       <div className="page-head"><h1>{t('navSales')}</h1></div>
       <div className="grid-form">
-        <section className="panel">
+        <section className="panel form-panel">
           <h2>{t('newSale')}</h2>
           <form className="form" onSubmit={submit}>
             <BrandSelect products={desk.products} stock={desk.stock} value={productId} onChange={setProductId} />

@@ -68,7 +68,7 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
               const id = Number(row.id);
               const daily = row.notice_type === 'daily_report';
               return (
-                <li key={`n-${id}`}>
+                <li key={`n-${id}`} className={row.seen_at ? undefined : 'unread'}>
                   <div>
                     <b>{shown(row.title || '') || t('dailyReportTitle')}</b>
                     <small className="muted" style={{ whiteSpace: 'pre-wrap' }}>
@@ -95,7 +95,7 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
               const factor = Number(row.conversion_factor || 20);
               const id = Number(row.id);
               return (
-                <li key={`a-${id}`}>
+                <li key={`a-${id}`} className={row.seen_at ? undefined : 'unread'}>
                   <div>
                     <b>{t('lowStockTitle')}</b>
                     <small className="muted">
