@@ -580,9 +580,11 @@ tr.low td:first-child { font-weight: 700; }
 .login {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .login-top { position: relative; z-index: 2; display: flex; justify-content: flex-end; padding: calc(16px + var(--safe-top)) clamp(16px, 4vw, 40px) 16px; }
 .login-brand {
@@ -615,7 +617,13 @@ tr.low td:first-child { font-weight: 700; }
 .login-sheet > * { animation: none; }
 /* On a phone the round assistant button sits over the sheet; leave room so it never covers «Войти». */
 @media (max-width: 560px) {
-  .login-sheet { padding-bottom: calc(100px + var(--safe-bottom)); }
+  .login-brand { padding-top: 4px; padding-bottom: 8px; gap: 6px; }
+  .login-sheet {
+    padding-top: 20px;
+    gap: 10px;
+    padding-bottom: calc(96px + var(--safe-bottom));
+  }
+  .login-sheet h1 { font-size: 24px; }
 }
 .login-wait .login-sheet, .login-wait .login-sheet > *, .login-wait .login-brand { animation-play-state: paused; }
 .login-leave .login-sheet { animation: sheet-down 0.42s var(--ease) forwards; }
@@ -1258,6 +1266,9 @@ button.primary:hover,
 }
 .login-top .install { margin-right: auto; }
 .login-top .toggles { margin-left: auto; }
+.login-top .toggles .seg button { min-width: 44px; min-height: 44px; }
+.login-top .icon-btn { width: 44px; height: 44px; }
+.login-top .install-btn { min-height: 44px; }
 
 @media (max-width: 640px) {
   .login-top { justify-content: space-between; }
@@ -1279,7 +1290,7 @@ button.primary:hover,
 }
 @media (max-width: 420px) {
   .login-top .install { flex: 1 1 100%; margin-right: 0; }
-  .login-top .toggles { width: 100%; justify-content: flex-end; margin-left: 0; }
+  .login-top:has(.install) .toggles { width: 100%; justify-content: flex-end; margin-left: 0; }
   .top-actions .toggles { width: 100%; justify-content: flex-end; margin-left: 0; }
 }
 
@@ -1355,7 +1366,8 @@ button.primary:hover,
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  padding: 4px 8px;
+  padding: 10px 12px;
+  min-height: 44px;
   white-space: nowrap;
 }
 .logo-skip:focus-visible, .login-logo-hit:focus-visible {

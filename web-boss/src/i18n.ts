@@ -207,7 +207,7 @@ const ru = {
   sum: 'сум',
   confirm: 'Подтвердить',
 
-  assistName: 'Ёрдамчи',
+  assistName: 'Помощник',
   assistClose: 'Закрыть',
   assistAsk: 'Спросите или запишите продажу / приход',
   assistSend: 'Отправить',
