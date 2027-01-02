@@ -4,6 +4,7 @@ import { usePrefs } from '../prefs';
 import { bags, dateTime, shownBrand } from '../pages/format';
 import { Empty, Sheet, errorText } from './ui';
 import { tajikNotice } from '../tajik';
+import { uzbekNotice } from '../uzbek';
 
 type NoticeKind = 'stock' | 'owner';
 
@@ -15,7 +16,7 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
   onOpenReport?: (day: string) => void;
 }) {
   const { t, lang } = usePrefs();
-  const shown = (text: string) => (lang === 'tg' ? tajikNotice(text) : text);
+  const shown = (text: string) => (lang === 'tg' ? tajikNotice(text) : lang === 'uz' ? uzbekNotice(text) : text);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const alerts = desk?.alerts ?? [];

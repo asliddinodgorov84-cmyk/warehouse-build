@@ -1,4 +1,5 @@
 import type { Key } from './i18n';
+import { uzbekChosen, uzbekError } from './uzbek';
 
 /** Tajik (Cyrillic) interface. A missing key falls back to Russian. */
 export const tg: Partial<Record<Key, string>> = {
@@ -208,7 +209,6 @@ export const tg: Partial<Record<Key, string>> = {
   staffAdded: 'Фурӯшанда илова шуд',
   auditTitle: 'Дафтари тағйирот',
   auditEmpty: 'Ҳоло сабт нест',
-
   loadersTitle: 'Боркашон',
   loadersMonth: 'Кор дар ҳамин моҳ',
   personName: 'Ном',
@@ -323,7 +323,9 @@ export function tajikError(message: string) {
 
 /** Error text for the current interface language. */
 export function shownError(message: string) {
-  return tajikChosen() ? tajikError(message) : message;
+  if (tajikChosen()) return tajikError(message);
+  if (uzbekChosen()) return uzbekError(message);
+  return message;
 }
 
 /** Built-in account names; a person's own name is kept. */

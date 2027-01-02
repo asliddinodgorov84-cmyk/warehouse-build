@@ -47,7 +47,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = lang === 'uz' ? 'uz-Cyrl' : lang === 'tg' ? 'tg' : 'ru';
-    document.title = lang === 'tg' ? 'Анбор — роҳбар' : 'Склад — руководитель';
+    document.title = lang === 'tg' ? 'Анбор — роҳбар' : lang === 'uz' ? 'Омбор — раҳбар' : 'Склад — руководитель';
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {

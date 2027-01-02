@@ -71,6 +71,9 @@
           if (localStorage.getItem('wh_lang') === 'tg' && fail && reload) {
             fail.querySelector('p').textContent = 'Саҳифа кушода нашуд. Онро нав кунед.';
             reload.textContent = 'Нав кардан';
+          } else if (localStorage.getItem('wh_lang') === 'uz' && fail && reload) {
+            fail.querySelector('p').textContent = 'Саҳифа юкланмади. Уни янгиланг.';
+            reload.textContent = 'Янгилаш';
           }
         } catch (e) {}
         if (reload) reload.onclick = function () { location.reload(); };

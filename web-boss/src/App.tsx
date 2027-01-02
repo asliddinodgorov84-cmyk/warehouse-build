@@ -287,7 +287,7 @@ export default function App() {
   }
 
   const current = visiblePages.find((item) => item.id === page) ?? visiblePages[0];
-  const name = lang === 'tg' ? tajikAccount(user.full_name) : user.full_name;
+  const name = lang === 'tg' ? tajikAccount(user.full_name) : lang === 'uz' && user.full_name === 'Руководитель' ? t('roleBoss') : lang === 'uz' && user.full_name === 'Продавец' ? t('roleSeller') : user.full_name;
   const props: PageProps & { name: string; reportDay?: string } = {
     desk: desk as Desk, token, boss, onChanged: refresh, toast, name, reportDay,
   };

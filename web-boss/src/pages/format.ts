@@ -61,7 +61,7 @@ export function shownDay(value: unknown) {
 }
 
 /** Warehouse brand on screen. Tajik: «Цемент М400» → «Сементи М400». Stored name stays for matching. */
-export function shownBrand(name: unknown) {
+export function shownBrand(name: unknown, _row?: Record<string, unknown> | null) {
   const text = String(name || '');
   if (!tajikUi()) return text;
   return text.replace(/\s*\([^)]*\)/g, '').replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи').trim() || text;

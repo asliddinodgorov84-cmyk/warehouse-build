@@ -1,6 +1,14 @@
 import { Component, ReactNode } from 'react';
 import { tajikChosen } from '../tajik';
 
+function uzChosen() {
+  try {
+    return localStorage.getItem('wh_lang') === 'uz';
+  } catch {
+    return false;
+  }
+}
+
 type Props = { children: ReactNode; fallback?: ReactNode; onError?: () => void };
 type State = { broken: boolean };
 
@@ -20,11 +28,12 @@ export class ErrorCatch extends Component<Props, State> {
     if (this.state.broken) {
       if (this.props.fallback !== undefined) return this.props.fallback;
       const tajik = tajikChosen();
+      const uzbek = uzChosen();
       return (
         <div className="boot-fail" role="alert">
-          <p>{tajik ? 'Саҳифа кушода нашуд. Онро нав кунед.' : 'Не удалось загрузить, обновите страницу'}</p>
+          <p>{tajik ? 'Саҳифа кушода нашуд. Онро нав кунед.' : uzbek ? 'Саҳифа юкланмади. Уни янгиланг.' : 'Не удалось загрузить, обновите страницу'}</p>
           <button type="button" onClick={() => window.location.reload()}>
-            {tajik ? 'Нав кардан' : 'Обновить'}
+            {tajik ? 'Нав кардан' : uzbek ? 'Янгилаш' : 'Обновить'}
           </button>
         </div>
       );
