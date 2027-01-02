@@ -16,7 +16,10 @@ import (
 
 func (h *Handler) ledgerRoutes(r chi.Router) {
 	r.Route("/ledger", func(r chi.Router) {
+		r.Get("/brands", h.listBrands)
 		r.Post("/brands", h.createBrand)
+		r.Put("/brands/{id}", h.updateBrand)
+		r.Delete("/brands/{id}", h.removeBrand)
 		r.Put("/brands/{id}/min", h.updateBrandMin)
 		r.Get("/costs", h.ledgerCosts)
 		r.Get("/receipts", h.ledgerReceipts)
@@ -68,6 +71,10 @@ func (h *Handler) ledgerFail(w http.ResponseWriter, err error) {
 		h.respondError(w, http.StatusNotFound, "not found", "NOT_FOUND", nil)
 	case errors.Is(err, repository.ErrNotEnoughStock):
 		h.respondError(w, http.StatusConflict, "недостаточно остатка: "+strings.TrimPrefix(err.Error(), repository.ErrNotEnoughStock.Error()+": ")+" т", "NOT_ENOUGH_STOCK", nil)
+	case errors.Is(err, repository.ErrBrandHasStock):
+		h.respondError(w, http.StatusConflict, "у марки ещё есть остаток", "BRAND_HAS_STOCK", nil)
+	case err != nil && err.Error() == "brand is hidden":
+		h.respondError(w, http.StatusConflict, "brand is hidden", "BRAND_HIDDEN", nil)
 	default:
 		h.handleError(w, err, "")
 	}
@@ -95,20 +102,101 @@ func queryLimit(r *http.Request, fallback int) int {
 
 func (h *Handler) createBrand(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name    string  `json:"name"`
-		BagKg   float64 `json:"bag_kg"`
-		MinBags float64 `json:"min_bags"`
+		Name         string   `json:"name"`
+		NameRu       string   `json:"name_ru"`
+		NameUz       string   `json:"name_uz"`
+		NameTg       string   `json:"name_tg"`
+		BagKg        float64  `json:"bag_kg"`
+		MinBags      float64  `json:"min_bags"`
+		SalePriceBag *float64 `json:"sale_price_bag"`
 	}
-	if err := h.bindJSON(r, &req); err != nil || strings.TrimSpace(req.Name) == "" || req.BagKg <= 0 || req.MinBags < 0 {
+	if err := h.bindJSON(r, &req); err != nil {
 		h.respondError(w, http.StatusBadRequest, "name, bag_kg > 0 and min_bags >= 0 are required", "BAD_REQUEST", nil)
 		return
 	}
-	row, err := h.ledger.CreateBrand(r.Context(), req.Name, req.BagKg, req.MinBags, h.getUserID(r))
+	name := strings.TrimSpace(req.NameRu)
+	if name == "" {
+		name = strings.TrimSpace(req.Name)
+	}
+	if name == "" || req.BagKg <= 0 || req.MinBags < 0 {
+		h.respondError(w, http.StatusBadRequest, "name, bag_kg > 0 and min_bags >= 0 are required", "BAD_REQUEST", nil)
+		return
+	}
+	if req.SalePriceBag != nil && *req.SalePriceBag < 0 {
+		h.respondError(w, http.StatusBadRequest, "sale_price_bag must be >= 0", "BAD_REQUEST", nil)
+		return
+	}
+	row, err := h.ledger.CreateBrand(r.Context(), name, req.NameUz, req.NameTg, req.BagKg, req.MinBags, req.SalePriceBag, h.getUserID(r))
 	if err != nil {
 		h.ledgerFail(w, err)
 		return
 	}
+	h.audit(r, "create", "brand", rowID(row), nil, row)
 	h.respondSuccess(w, http.StatusCreated, "brand created", row)
+}
+
+func (h *Handler) listBrands(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.ledger.ListBrands(r.Context())
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.respondSuccess(w, http.StatusOK, "ok", rows)
+}
+
+func (h *Handler) updateBrand(w http.ResponseWriter, r *http.Request) {
+	id, err := h.parseID(r, "id")
+	var req struct {
+		NameRu       string   `json:"name_ru"`
+		NameUz       string   `json:"name_uz"`
+		NameTg       string   `json:"name_tg"`
+		SalePriceBag *float64 `json:"sale_price_bag"`
+		IsActive     *bool    `json:"is_active"`
+	}
+	if err != nil || h.bindJSON(r, &req) != nil || strings.TrimSpace(req.NameRu) == "" {
+		h.respondError(w, http.StatusBadRequest, "name_ru is required", "BAD_REQUEST", nil)
+		return
+	}
+	if req.SalePriceBag != nil && *req.SalePriceBag < 0 {
+		h.respondError(w, http.StatusBadRequest, "sale_price_bag must be >= 0", "BAD_REQUEST", nil)
+		return
+	}
+	before, err := h.ledger.BrandSnapshot(r.Context(), id)
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	active := true
+	if req.IsActive != nil {
+		active = *req.IsActive
+	} else if current, ok := before["is_active"].(bool); ok {
+		active = current
+	}
+	row, err := h.ledger.UpdateBrand(r.Context(), id, req.NameRu, req.NameUz, req.NameTg, req.SalePriceBag, active)
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.audit(r, "update", "brand", id, before, row)
+	h.respondSuccess(w, http.StatusOK, "brand updated", row)
+}
+
+func (h *Handler) removeBrand(w http.ResponseWriter, r *http.Request) {
+	id, err := h.parseID(r, "id")
+	if err != nil {
+		h.respondError(w, http.StatusBadRequest, "invalid id", "BAD_REQUEST", nil)
+		return
+	}
+	before, snapErr := h.ledger.BrandSnapshot(r.Context(), id)
+	result, err := h.ledger.RemoveBrand(r.Context(), id)
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	if snapErr == nil {
+		h.audit(r, result, "brand", id, before, map[string]any{"result": result})
+	}
+	h.respondSuccess(w, http.StatusOK, "brand "+result, map[string]any{"result": result})
 }
 
 func (h *Handler) updateBrandMin(w http.ResponseWriter, r *http.Request) {

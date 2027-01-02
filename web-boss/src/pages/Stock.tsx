@@ -21,6 +21,7 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
       return {
         id: Number(row.product_id),
         name: String(row.name || product?.name || '—'),
+        row,
         perTon,
         stockTon,
         stockBags: stockTon * perTon,
@@ -89,7 +90,7 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
                 {rows.map((row) => (
                   <tr key={row.id} className={row.low ? 'low' : undefined}>
                     <td data-label={t('brandCol')}>
-                      <b>{shownBrand(row.name)}</b>
+                      <b>{shownBrand(row.name, row.row)}</b>
                       <span className="sub">{tons(row.stockTon)} {t('tons')} · {t('minimum')}: {bags(row.minBags)} {t('bags')}</span>
                     </td>
                     <td data-label={t('qty')} className={row.low ? 'num warn' : 'num'}>{bags(row.stockBags)}</td>

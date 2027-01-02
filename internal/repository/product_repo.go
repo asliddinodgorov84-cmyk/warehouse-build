@@ -15,23 +15,25 @@ func NewProductRepo(pool *pgxpool.Pool) *ProductRepo { return &ProductRepo{pool:
 
 func (r *ProductRepo) Create(ctx context.Context, p *models.Product) error {
 	query := `
-		INSERT INTO products (sku, name, description, base_unit_id, secondary_unit_id,
+		INSERT INTO products (sku, name, name_ru, description, base_unit_id, secondary_unit_id,
 			conversion_factor, conversion_precision, weight_per_unit_kg, min_stock_ton)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		RETURNING id, created_at, updated_at`
 	return r.pool.QueryRow(ctx, query,
-		p.SKU, p.Name, p.Description, p.BaseUnitID, p.SecondaryUnitID,
+		p.SKU, p.Name, p.Name, p.Description, p.BaseUnitID, p.SecondaryUnitID,
 		p.ConversionFactor, p.ConversionPrecision, p.WeightPerUnitKg, p.MinStockTon,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 }
 
 func (r *ProductRepo) GetByID(ctx context.Context, id int64) (*models.Product, error) {
 	p := &models.Product{}
-	query := `SELECT id, sku, name, COALESCE(description, ''), base_unit_id, secondary_unit_id,
+	query := `SELECT id, sku, name, COALESCE(name_ru, ''), COALESCE(name_uz, ''), COALESCE(name_tg, ''),
+		sale_price_bag, COALESCE(description, ''), base_unit_id, secondary_unit_id,
 		conversion_factor, conversion_precision, weight_per_unit_kg, min_stock_ton,
 		is_active, created_at, updated_at FROM products WHERE id = $1`
 	err := r.pool.QueryRow(ctx, query, id).Scan(
-		&p.ID, &p.SKU, &p.Name, &p.Description, &p.BaseUnitID, &p.SecondaryUnitID,
+		&p.ID, &p.SKU, &p.Name, &p.NameRu, &p.NameUz, &p.NameTg, &p.SalePriceBag,
+		&p.Description, &p.BaseUnitID, &p.SecondaryUnitID,
 		&p.ConversionFactor, &p.ConversionPrecision, &p.WeightPerUnitKg, &p.MinStockTon,
 		&p.IsActive, &p.CreatedAt, &p.UpdatedAt,
 	)
@@ -57,7 +59,8 @@ func (r *ProductRepo) List(ctx context.Context, page, pageSize int, search strin
 	}
 
 	query := fmt.Sprintf(`
-		SELECT id, sku, name, COALESCE(description, ''), base_unit_id, secondary_unit_id,
+		SELECT id, sku, name, COALESCE(name_ru, ''), COALESCE(name_uz, ''), COALESCE(name_tg, ''),
+			sale_price_bag, COALESCE(description, ''), base_unit_id, secondary_unit_id,
 			conversion_factor, conversion_precision, weight_per_unit_kg, min_stock_ton,
 			is_active, created_at, updated_at
 		FROM products %s
@@ -74,7 +77,8 @@ func (r *ProductRepo) List(ctx context.Context, page, pageSize int, search strin
 	for rows.Next() {
 		p := &models.Product{}
 		if err := rows.Scan(
-			&p.ID, &p.SKU, &p.Name, &p.Description, &p.BaseUnitID, &p.SecondaryUnitID,
+			&p.ID, &p.SKU, &p.Name, &p.NameRu, &p.NameUz, &p.NameTg, &p.SalePriceBag,
+			&p.Description, &p.BaseUnitID, &p.SecondaryUnitID,
 			&p.ConversionFactor, &p.ConversionPrecision, &p.WeightPerUnitKg, &p.MinStockTon,
 			&p.IsActive, &p.CreatedAt, &p.UpdatedAt,
 		); err != nil {

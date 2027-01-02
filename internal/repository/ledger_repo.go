@@ -23,6 +23,7 @@ func NewLedgerRepo(pool *pgxpool.Pool) *LedgerRepo { return &LedgerRepo{pool: po
 type Row = map[string]any
 
 var ErrNotEnoughStock = errors.New("not enough stock")
+var ErrBrandHasStock = errors.New("brand still has stock")
 
 func collect(rows pgx.Rows) ([]Row, error) {
 	defer rows.Close()
@@ -62,9 +63,20 @@ func (r *LedgerRepo) query(ctx context.Context, sql string, args ...any) ([]Row,
 }
 
 // CreateBrand adds a cement brand. Quantities stay in tons; bags = tons × (1000 / bag kg).
-func (r *LedgerRepo) CreateBrand(ctx context.Context, name string, bagKg, minBags float64, userID int64) (Row, error) {
+func (r *LedgerRepo) CreateBrand(ctx context.Context, name, nameUz, nameTg string, bagKg, minBags float64, price *float64, userID int64) (Row, error) {
 	name = strings.TrimSpace(name)
+	nameUz = strings.TrimSpace(nameUz)
+	nameTg = strings.TrimSpace(nameTg)
 	if name == "" || bagKg <= 0 || minBags < 0 {
+		return nil, errors.New("invalid brand")
+	}
+	if nameUz == "" {
+		nameUz = name
+	}
+	if nameTg == "" {
+		nameTg = name
+	}
+	if price != nil && *price < 0 {
 		return nil, errors.New("invalid brand")
 	}
 	perTon := 1000 / bagKg
@@ -74,18 +86,121 @@ func (r *LedgerRepo) CreateBrand(ctx context.Context, name string, bagKg, minBag
 	}
 	sku = fmt.Sprintf("%s-%d", sku, time.Now().Unix()%100000)
 	rows, err := r.query(ctx, `
-		INSERT INTO products (sku, name, base_unit_id, secondary_unit_id, conversion_factor,
-		                      conversion_precision, weight_per_unit_kg, min_stock_ton)
-		SELECT $1, $2,
+		INSERT INTO products (sku, name, name_ru, name_uz, name_tg, sale_price_bag, base_unit_id, secondary_unit_id,
+		                      conversion_factor, conversion_precision, weight_per_unit_kg, min_stock_ton)
+		SELECT $1, $2, $9, $6, $7, $8,
 		       (SELECT id FROM units WHERE code = 'ton'),
 		       (SELECT id FROM units WHERE code = 'pcs'),
 		       $3, 0, $4, round($5::numeric / $3::numeric, 3)
-		RETURNING id, sku, name, conversion_factor, min_stock_ton`,
-		sku, name, perTon, bagKg, minBags)
+		RETURNING id, sku, name, name_ru, name_uz, name_tg, sale_price_bag::float8 AS sale_price_bag,
+		          conversion_factor, min_stock_ton, is_active`,
+		sku, name, perTon, bagKg, minBags, nameUz, nameTg, price, name)
 	if err != nil {
 		return nil, err
 	}
 	return rows[0], nil
+}
+
+func (r *LedgerRepo) ListBrands(ctx context.Context) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT p.id, p.sku, p.name, COALESCE(p.name_ru, p.name) AS name_ru,
+		       COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg,
+		       p.sale_price_bag::float8 AS sale_price_bag, p.weight_per_unit_kg::float8 AS bag_kg,
+		       p.is_active, COALESCE(SUM(m.qty_ton), 0)::float8 AS stock_ton,
+		       EXISTS (SELECT 1 FROM sales s WHERE s.product_id = p.id)
+		         OR EXISTS (SELECT 1 FROM receipts rcp WHERE rcp.product_id = p.id)
+		         OR EXISTS (SELECT 1 FROM write_offs w WHERE w.product_id = p.id) AS has_history
+		FROM products p
+		LEFT JOIN stock_movements m ON m.product_id = p.id
+		GROUP BY p.id
+		ORDER BY p.is_active DESC, p.name`)
+}
+
+func (r *LedgerRepo) UpdateBrand(ctx context.Context, id int64, nameRu, nameUz, nameTg string, price *float64, active bool) (Row, error) {
+	nameRu = strings.TrimSpace(nameRu)
+	nameUz = strings.TrimSpace(nameUz)
+	nameTg = strings.TrimSpace(nameTg)
+	if nameRu == "" {
+		return nil, errors.New("invalid brand")
+	}
+	if nameUz == "" {
+		nameUz = nameRu
+	}
+	if nameTg == "" {
+		nameTg = nameRu
+	}
+	if !active {
+		var stock float64
+		if err := r.pool.QueryRow(ctx, `SELECT COALESCE(SUM(qty_ton), 0)::float8 FROM stock_movements WHERE product_id = $1`, id).Scan(&stock); err != nil {
+			return nil, err
+		}
+		if stock != 0 {
+			return nil, ErrBrandHasStock
+		}
+	}
+	rows, err := r.query(ctx, `
+		UPDATE products
+		   SET name = $2, name_ru = $7, name_uz = $3, name_tg = $4,
+		       sale_price_bag = $5, is_active = $6, updated_at = now()
+		 WHERE id = $1
+		 RETURNING id, name, name_ru, name_uz, name_tg, sale_price_bag::float8 AS sale_price_bag, is_active`,
+		id, nameRu, nameUz, nameTg, price, active, nameRu)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+func (r *LedgerRepo) BrandSnapshot(ctx context.Context, id int64) (Row, error) {
+	rows, err := r.query(ctx, `
+		SELECT id, name, name_ru, name_uz, name_tg, sale_price_bag::float8 AS sale_price_bag, is_active
+		FROM products WHERE id = $1`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+// RemoveBrand deletes a brand with no stock and no documents. Otherwise it hides the brand.
+func (r *LedgerRepo) RemoveBrand(ctx context.Context, id int64) (string, error) {
+	var stock float64
+	var history bool
+	err := r.pool.QueryRow(ctx, `
+		SELECT COALESCE((SELECT SUM(qty_ton) FROM stock_movements WHERE product_id = $1), 0)::float8,
+		       EXISTS (SELECT 1 FROM sales WHERE product_id = $1)
+		    OR EXISTS (SELECT 1 FROM receipts WHERE product_id = $1)
+		    OR EXISTS (SELECT 1 FROM write_offs WHERE product_id = $1)
+		    OR EXISTS (SELECT 1 FROM inventory_counts WHERE product_id = $1)`, id).Scan(&stock, &history)
+	if err != nil {
+		return "", err
+	}
+	if stock != 0 {
+		return "", ErrBrandHasStock
+	}
+	if history {
+		tag, err := r.pool.Exec(ctx, `UPDATE products SET is_active = FALSE, updated_at = now() WHERE id = $1`, id)
+		if err != nil {
+			return "", err
+		}
+		if tag.RowsAffected() == 0 {
+			return "", pgx.ErrNoRows
+		}
+		return "hidden", nil
+	}
+	tag, err := r.pool.Exec(ctx, `DELETE FROM products WHERE id = $1`, id)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		return "", pgx.ErrNoRows
+	}
+	return "deleted", nil
 }
 
 func (r *LedgerRepo) UpdateBrandMin(ctx context.Context, productID int64, minBags float64) error {
@@ -107,7 +222,8 @@ func (r *LedgerRepo) Costs(ctx context.Context) ([]Row, error) {
 
 func (r *LedgerRepo) Receipts(ctx context.Context, limit int) ([]Row, error) {
 	return r.query(ctx, `
-		SELECT r.id, r.doc_number, r.doc_date::text AS doc_date, r.product_id, p.name AS product_name, p.sku,
+		SELECT r.id, r.doc_number, r.doc_date::text AS doc_date, r.product_id, p.name AS product_name,
+		       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg, p.sku,
 		       r.supplier_id, c.name AS supplier_name, r.qty_ton::float8 AS qty_ton, r.qty_pcs::float8 AS qty_pcs,
 		       COALESCE(r.unit_price_ton, 0)::float8 AS unit_price_ton, r.total_amount::float8 AS total_amount,
 		       r.status, COALESCE(r.notes, '') AS notes
@@ -116,6 +232,18 @@ func (r *LedgerRepo) Receipts(ctx context.Context, limit int) ([]Row, error) {
 		JOIN counterparties c ON c.id = r.supplier_id
 		ORDER BY r.doc_date DESC, r.id DESC
 		LIMIT $1`, limit)
+}
+
+func (r *LedgerRepo) requireActive(ctx context.Context, tx pgx.Tx, productID int64) error {
+	var active bool
+	err := tx.QueryRow(ctx, `SELECT is_active FROM products WHERE id = $1`, productID).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return errors.New("brand is hidden")
+	}
+	return nil
 }
 
 func (r *LedgerRepo) stockOf(ctx context.Context, tx pgx.Tx, productID int64) (float64, error) {
@@ -133,6 +261,9 @@ func (r *LedgerRepo) CreateWriteOff(ctx context.Context, productID int64, qtyTon
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	if err := r.requireActive(ctx, tx, productID); err != nil {
+		return nil, err
+	}
 	stock, err := r.stockOf(ctx, tx, productID)
 	if err != nil {
 		return nil, err
@@ -157,7 +288,8 @@ func (r *LedgerRepo) CreateWriteOff(ctx context.Context, productID int64, qtyTon
 
 func (r *LedgerRepo) WriteOffs(ctx context.Context, limit int) ([]Row, error) {
 	return r.query(ctx, `
-		SELECT w.id, w.doc_date::text AS doc_date, w.product_id, p.name AS product_name, p.sku,
+		SELECT w.id, w.doc_date::text AS doc_date, w.product_id, p.name AS product_name,
+		       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg, p.sku,
 		       w.qty_ton::float8 AS qty_ton, w.qty_pcs::float8 AS qty_pcs, w.reason,
 		       COALESCE(u.full_name, '') AS user_name, w.created_at
 		FROM write_offs w
@@ -175,6 +307,9 @@ func (r *LedgerRepo) CreateInventory(ctx context.Context, productID int64, actua
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	if err := r.requireActive(ctx, tx, productID); err != nil {
+		return nil, err
+	}
 	book, err := r.stockOf(ctx, tx, productID)
 	if err != nil {
 		return nil, err
@@ -197,7 +332,8 @@ func (r *LedgerRepo) CreateInventory(ctx context.Context, productID int64, actua
 
 func (r *LedgerRepo) Inventory(ctx context.Context, limit int) ([]Row, error) {
 	return r.query(ctx, `
-		SELECT i.id, i.count_date::text AS count_date, i.product_id, p.name AS product_name, p.sku,
+		SELECT i.id, i.count_date::text AS count_date, i.product_id, p.name AS product_name,
+		       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg, p.sku,
 		       p.conversion_factor::float8 AS conversion_factor,
 		       i.book_ton::float8 AS book_ton, i.actual_ton::float8 AS actual_ton, i.diff_ton::float8 AS diff_ton,
 		       i.applied, COALESCE(i.notes, '') AS notes, COALESCE(u.full_name, '') AS user_name
@@ -212,7 +348,8 @@ func (r *LedgerRepo) Inventory(ctx context.Context, limit int) ([]Row, error) {
 func (r *LedgerRepo) Debts(ctx context.Context) ([]Row, error) {
 	return r.query(ctx, `
 		SELECT d.id, d.buyer_id, c.name AS buyer_name, COALESCE(c.phone, '') AS buyer_phone,
-		       COALESCE(p.name, '') AS product_name, COALESCE(p.sku, '') AS sku,
+		       COALESCE(p.name, '') AS product_name, COALESCE(p.name_ru, p.name, '') AS name_ru,
+		       COALESCE(p.name_uz, p.name, '') AS name_uz, COALESCE(p.name_tg, p.name, '') AS name_tg, COALESCE(p.sku, '') AS sku,
 		       d.amount_ton::float8 AS amount_ton, d.amount_pcs::float8 AS amount_pcs, d.amount_money::float8 AS amount_money,
 		       COALESCE(pay.ton, 0)::float8 AS paid_ton, COALESCE(pay.money, 0)::float8 AS paid_money,
 		       (d.amount_ton - COALESCE(pay.ton, 0))::float8 AS remain_ton,
@@ -291,7 +428,8 @@ func (r *LedgerRepo) Summary(ctx context.Context, from, to string) (Row, error) 
 			SELECT product_id, SUM(qty_ton) AS ton FROM write_offs
 			WHERE doc_date BETWEEN $1::date AND $2::date GROUP BY product_id
 		)
-		SELECT p.id AS product_id, p.name AS product_name, p.sku,
+		SELECT p.id AS product_id, p.name AS product_name, COALESCE(p.name_ru, p.name) AS name_ru,
+		       COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg, p.sku,
 		       p.conversion_factor::float8 AS conversion_factor,
 		       COUNT(s.id)::int AS sales_count,
 		       COALESCE(SUM(s.qty_ton), 0)::float8 AS qty_ton,
@@ -309,8 +447,8 @@ func (r *LedgerRepo) Summary(ctx context.Context, from, to string) (Row, error) 
 		LEFT JOIN s ON s.product_id = p.id
 		LEFT JOIN cost c ON c.product_id = p.id
 		LEFT JOIN w ON w.product_id = p.id
-		WHERE p.is_active
-		GROUP BY p.id, p.name, p.sku, p.conversion_factor, c.avg_ton
+		WHERE p.is_active OR s.id IS NOT NULL OR w.product_id IS NOT NULL
+		GROUP BY p.id, p.name, p.name_ru, p.name_uz, p.name_tg, p.sku, p.conversion_factor, c.avg_ton
 		ORDER BY revenue DESC, p.name`, from, to)
 	if err != nil {
 		return nil, err
@@ -370,6 +508,7 @@ func (r *LedgerRepo) ClientCard(ctx context.Context, id int64) (Row, error) {
 	}
 	sales, err := r.query(ctx, `
 		SELECT s.id, s.doc_number, s.doc_date::text AS doc_date, s.product_id, p.name AS product_name,
+		       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg,
 		       p.conversion_factor::float8 AS conversion_factor,
 		       s.qty_ton::float8 AS qty_ton, s.qty_pcs::float8 AS qty_pcs, s.unit_price_ton::float8 AS unit_price_ton,
 		       s.total_amount::float8 AS total_amount, s.debt_id, s.status
@@ -407,7 +546,9 @@ func (r *LedgerRepo) ClientCard(ctx context.Context, id int64) (Row, error) {
 
 func (r *LedgerRepo) Alerts(ctx context.Context) ([]Row, error) {
 	return r.query(ctx, `
-		SELECT a.id, a.product_id, p.name AS product_name, p.sku, p.conversion_factor::float8 AS conversion_factor,
+		SELECT a.id, a.product_id, p.name AS product_name,
+		       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg,
+		       p.sku, p.conversion_factor::float8 AS conversion_factor,
 		       a.stock_ton::float8 AS stock_ton, a.min_ton::float8 AS min_ton, a.created_at, a.seen_at
 		FROM stock_alerts a JOIN products p ON p.id = a.product_id
 		WHERE a.resolved_at IS NULL

@@ -433,6 +433,8 @@ func (h *Handler) handleError(w http.ResponseWriter, err error, notFoundMsg stri
 		h.logger.Error("Handler error", zap.Error(err))
 		if notFoundMsg != "" && (errors.Is(err, pgx.ErrNoRows) || err.Error() == "product not found" || err.Error() == "receipt not found" || err.Error() == "sale not found" || err.Error() == "debt not found" || err.Error() == "loader not found" || err.Error() == "counterparty not found") {
 			h.respondError(w, http.StatusNotFound, notFoundMsg, "NOT_FOUND", nil)
+		} else if err.Error() == "brand is hidden" {
+			h.respondError(w, http.StatusConflict, "brand is hidden", "BRAND_HIDDEN", nil)
 		} else {
 			h.respondError(w, http.StatusInternalServerError, err.Error(), "INTERNAL_ERROR", nil)
 		}

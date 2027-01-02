@@ -40,7 +40,7 @@ function ClientCard({ token, id, onBack }: { token: string; id: number; onBack: 
             {sales.map((row) => (
               <li key={row.id}>
                 <div>
-                  <b>{shownBrand(row.product_name)}</b>
+                  <b>{shownBrand(row.product_name, row)}</b>
                   <span className="sub">{shownDay(row.doc_date)} · {bags(Number(row.qty_ton) * Number(row.conversion_factor || 20))} {t('bags')} · {tons(row.qty_ton)} {t('tons')}</span>
                 </div>
                 <div className="end">

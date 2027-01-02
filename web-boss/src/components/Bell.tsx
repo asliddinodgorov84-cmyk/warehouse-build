@@ -101,7 +101,7 @@ export function Bell({ desk, token, onChanged, toast, onOpenReport }: {
                     <b>{t('lowStockTitle')}</b>
                     <small className="muted">
                       {t('alertLow', {
-                        name: shownBrand(row.product_name),
+                        name: shownBrand(row.product_name, row),
                         left: `${bags(Number(row.stock_ton) * factor)} ${t('bags')}`,
                         min: `${bags(Number(row.min_ton) * factor)} ${t('bags')}`,
                       })}

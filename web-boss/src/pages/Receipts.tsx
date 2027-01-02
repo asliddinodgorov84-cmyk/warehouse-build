@@ -103,7 +103,7 @@ export function Receipts({ desk, token, onChanged, toast }: PageProps) {
               return (
                 <li key={row.id}>
                   <div>
-                    <b>{shownBrand(row.product_name)}</b>
+                    <b>{shownBrand(row.product_name, row)}</b>
                     <span className="sub">{shownDay(row.doc_date)} · {row.supplier_name}</span>
                   </div>
                   <div className="end">

@@ -30,6 +30,9 @@ func (s *SaleService) Create(ctx context.Context, req *models.CreateSaleRequest,
 	if product == nil {
 		return nil, errors.New("product not found")
 	}
+	if !product.IsActive {
+		return nil, errors.New("brand is hidden")
+	}
 
 	docDate, err := time.Parse("2006-01-02", req.DocDate)
 	if err != nil {

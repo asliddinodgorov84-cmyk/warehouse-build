@@ -75,8 +75,8 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
             ? <input type="date" value={day} onChange={(event) => setDay(event.target.value || localDay())} style={{ width: 170, minHeight: 40 }} />
             : <input type="month" value={month} onChange={(event) => setMonth(event.target.value || localDay().slice(0, 7))} style={{ width: 170, minHeight: 40 }} />}
           <div className="export-actions">
-            <button type="button" className="btn soft sm" onClick={() => downloadCsv(`otchet-${from}-${to}.csv`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportCsv')}</button>
-            <button type="button" className="btn soft sm" onClick={() => downloadExcel(`otchet-${from}-${to}.xls`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportExcel')}</button>
+            <button type="button" className="btn soft sm" onClick={() => downloadCsv(`otchet-${from}-${to}.csv`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name, row), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportCsv')}</button>
+            <button type="button" className="btn soft sm" onClick={() => downloadExcel(`otchet-${from}-${to}.xls`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name, row), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportExcel')}</button>
           </div>
         </div>
       </div>
@@ -119,7 +119,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
                   const margin = hasCost && Number(row.cost) > 0 ? (Number(row.profit) / Number(row.cost)) * 100 : null;
                   return (
                     <tr key={row.product_id}>
-                      <td>{shownBrand(row.product_name)}</td>
+                      <td>{shownBrand(row.product_name, row)}</td>
                       <td className="num">{bags(Number(row.qty_ton) * perTon)} {t('bags')}</td>
                       <td className="num">{money(row.revenue)}</td>
                       <td className="num">{hasCost ? money(Number(row.avg_cost_ton) / perTon) : '—'}</td>
@@ -133,7 +133,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
             </table>
           </div>
         )}
-        {missingCost.length > 0 && <p className="muted">{t('noCostWarn')}: {missingCost.map((row) => shownBrand(row.product_name)).join(', ')}</p>}
+        {missingCost.length > 0 && <p className="muted">{t('noCostWarn')}: {missingCost.map((row) => shownBrand(row.product_name, row)).join(', ')}</p>}
         <p className="muted">{t('costNote')}</p>
       </section>
     </div>

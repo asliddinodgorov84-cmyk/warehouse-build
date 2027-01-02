@@ -2,10 +2,14 @@ import type { Desk, Row } from '../api';
 
 /** Same choice as prefs.tsx. Read here so a list re-renders in the language already saved. */
 function tajikUi() {
+  return uiLang() === 'tg';
+}
+
+function uiLang() {
   try {
-    return localStorage.getItem('wh_lang') === 'tg';
+    return localStorage.getItem('wh_lang') || 'ru';
   } catch {
-    return false;
+    return 'ru';
   }
 }
 
@@ -60,10 +64,12 @@ export function shownDay(value: unknown) {
   return `${date.getDate()} ${tgMonths[date.getMonth()]}`;
 }
 
-/** Warehouse brand on screen. Tajik: «Цемент М400» → «Сементи М400». Stored name stays for matching. */
-export function shownBrand(name: unknown, _row?: Record<string, unknown> | null) {
-  const text = String(name || '');
-  if (!tajikUi()) return text;
+/** Warehouse brand on screen. A translated name wins; otherwise Tajik rewrites «Цемент» to «Сементи». */
+export function shownBrand(name: unknown, row?: Record<string, unknown> | null) {
+  const lang = uiLang();
+  const translated = lang === 'tg' ? row?.name_tg : lang === 'uz' ? row?.name_uz : row?.name_ru;
+  const text = String(translated || name || '');
+  if (lang !== 'tg') return text;
   return text.replace(/\s*\([^)]*\)/g, '').replace(/(^|\s)[Цц]емент(?=\s|$)/g, '$1Сементи').trim() || text;
 }
 

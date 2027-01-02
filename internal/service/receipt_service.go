@@ -10,8 +10,8 @@ import (
 )
 
 type ReceiptService struct {
-	repo         *repository.ReceiptRepo
-	productRepo  *repository.ProductRepo
+	repo        *repository.ReceiptRepo
+	productRepo *repository.ProductRepo
 }
 
 func NewReceiptService(repo *repository.ReceiptRepo, productRepo *repository.ProductRepo) *ReceiptService {
@@ -26,6 +26,9 @@ func (s *ReceiptService) Create(ctx context.Context, req *models.CreateReceiptRe
 	}
 	if product == nil {
 		return nil, errors.New("product not found")
+	}
+	if !product.IsActive {
+		return nil, errors.New("brand is hidden")
 	}
 
 	docDate, err := time.Parse("2006-01-02", req.DocDate)

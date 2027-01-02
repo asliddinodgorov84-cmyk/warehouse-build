@@ -19,7 +19,7 @@ export function BrandSelect({ products, stock, value, onChange }: {
         <option value="">{t('pickBrand')}</option>
         {products.map((product) => (
           <option key={product.id} value={product.id}>
-            {shownBrand(product.name)} — {bags((left.get(Number(product.id)) || 0) * bagsPerTon(product))} {t('bags')}
+            {shownBrand(product.name, product)} — {bags((left.get(Number(product.id)) || 0) * bagsPerTon(product))} {t('bags')}
           </option>
         ))}
       </select>

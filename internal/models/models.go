@@ -12,33 +12,37 @@ type Unit struct {
 }
 
 type AuditEntry struct {
-	ID             int64           `json:"id"`
-	TableName      string          `json:"table_name"`
-	RecordID       int64           `json:"record_id"`
-	Action         string          `json:"action"`
-	ChangedFields  []string        `json:"changed_fields"`
-	Reason         string          `json:"reason"`
-	UserName       string          `json:"user_name"`
-	CreatedAt      time.Time       `json:"created_at"`
-	OldData        json.RawMessage `json:"old_data,omitempty"`
-	NewData        json.RawMessage `json:"new_data,omitempty"`
+	ID            int64           `json:"id"`
+	TableName     string          `json:"table_name"`
+	RecordID      int64           `json:"record_id"`
+	Action        string          `json:"action"`
+	ChangedFields []string        `json:"changed_fields"`
+	Reason        string          `json:"reason"`
+	UserName      string          `json:"user_name"`
+	CreatedAt     time.Time       `json:"created_at"`
+	OldData       json.RawMessage `json:"old_data,omitempty"`
+	NewData       json.RawMessage `json:"new_data,omitempty"`
 }
 
 // Product represents a product with dual unit support
 type Product struct {
-	ID                 int64   `json:"id"`
-	SKU                string  `json:"sku"`
-	Name               string  `json:"name"`
-	Description        string  `json:"description,omitempty"`
-	BaseUnitID         int16   `json:"base_unit_id"`
-	SecondaryUnitID    *int16  `json:"secondary_unit_id,omitempty"`
-	ConversionFactor   float64 `json:"conversion_factor"`
-	ConversionPrecision int16   `json:"conversion_precision"`
-	WeightPerUnitKg    *float64 `json:"weight_per_unit_kg,omitempty"`
-	MinStockTon        float64 `json:"min_stock_ton"`
-	IsActive           bool    `json:"is_active"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	ID                  int64     `json:"id"`
+	SKU                 string    `json:"sku"`
+	Name                string    `json:"name"`
+	NameRu              string    `json:"name_ru,omitempty"`
+	NameUz              string    `json:"name_uz,omitempty"`
+	NameTg              string    `json:"name_tg,omitempty"`
+	SalePriceBag        *float64  `json:"sale_price_bag,omitempty"`
+	Description         string    `json:"description,omitempty"`
+	BaseUnitID          int16     `json:"base_unit_id"`
+	SecondaryUnitID     *int16    `json:"secondary_unit_id,omitempty"`
+	ConversionFactor    float64   `json:"conversion_factor"`
+	ConversionPrecision int16     `json:"conversion_precision"`
+	WeightPerUnitKg     *float64  `json:"weight_per_unit_kg,omitempty"`
+	MinStockTon         float64   `json:"min_stock_ton"`
+	IsActive            bool      `json:"is_active"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
 }
 
 // Receipt represents an incoming goods receipt
@@ -61,39 +65,39 @@ type Receipt struct {
 
 // Sale represents a sales transaction
 type Sale struct {
-	ID           int64      `json:"id"`
-	DocNumber    string     `json:"doc_number"`
-	DocDate      time.Time  `json:"doc_date"`
-	BuyerID      int64      `json:"buyer_id"`
-	ProductID    int64      `json:"product_id"`
-	QtyTon       float64    `json:"qty_ton"`
-	QtyPcs       float64    `json:"qty_pcs"`
-	UnitPriceTon float64    `json:"unit_price_ton"`
-	TotalAmount  float64    `json:"total_amount"`
-	DebtID       *int64     `json:"debt_id,omitempty"`
-	WarehouseID  *int64     `json:"warehouse_id,omitempty"`
-	Status       string     `json:"status"`
-	Notes        string     `json:"notes,omitempty"`
-	CreatedBy    *int64     `json:"created_by,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID           int64     `json:"id"`
+	DocNumber    string    `json:"doc_number"`
+	DocDate      time.Time `json:"doc_date"`
+	BuyerID      int64     `json:"buyer_id"`
+	ProductID    int64     `json:"product_id"`
+	QtyTon       float64   `json:"qty_ton"`
+	QtyPcs       float64   `json:"qty_pcs"`
+	UnitPriceTon float64   `json:"unit_price_ton"`
+	TotalAmount  float64   `json:"total_amount"`
+	DebtID       *int64    `json:"debt_id,omitempty"`
+	WarehouseID  *int64    `json:"warehouse_id,omitempty"`
+	Status       string    `json:"status"`
+	Notes        string    `json:"notes,omitempty"`
+	CreatedBy    *int64    `json:"created_by,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // Debt represents a buyer's debt with due date/time
 type Debt struct {
-	ID           int64       `json:"id"`
-	BuyerID      int64       `json:"buyer_id"`
-	SaleID       *int64      `json:"sale_id,omitempty"`
-	AmountTon    float64     `json:"amount_ton"`
-	AmountPcs    float64     `json:"amount_pcs"`
-	AmountMoney  float64     `json:"amount_money"`
-	DueAt        time.Time   `json:"due_at"`        // deadline with time precision
-	ReturnedAt   *time.Time  `json:"returned_at,omitempty"`
-	Status       string      `json:"status"`        // open, partial, closed, overdue, written_off
-	Notes        string      `json:"notes,omitempty"`
-	CreatedBy    *int64      `json:"created_by,omitempty"`
-	CreatedAt    time.Time   `json:"created_at"`
-	UpdatedAt    time.Time   `json:"updated_at"`
+	ID          int64      `json:"id"`
+	BuyerID     int64      `json:"buyer_id"`
+	SaleID      *int64     `json:"sale_id,omitempty"`
+	AmountTon   float64    `json:"amount_ton"`
+	AmountPcs   float64    `json:"amount_pcs"`
+	AmountMoney float64    `json:"amount_money"`
+	DueAt       time.Time  `json:"due_at"` // deadline with time precision
+	ReturnedAt  *time.Time `json:"returned_at,omitempty"`
+	Status      string     `json:"status"` // open, partial, closed, overdue, written_off
+	Notes       string     `json:"notes,omitempty"`
+	CreatedBy   *int64     `json:"created_by,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 // DebtPayment represents a payment towards a debt
@@ -122,54 +126,58 @@ type Loader struct {
 
 // LoaderWork represents a loader's shift/work record
 type LoaderWork struct {
-	ID            int64      `json:"id"`
-	LoaderID      int64      `json:"loader_id"`
-	WorkDate      time.Time  `json:"work_date"`
-	ShiftStart    string     `json:"shift_start"` // HH:MM:SS
-	ShiftEnd      string     `json:"shift_end"`   // HH:MM:SS
-	HoursWorked   float64    `json:"hours_worked"`
-	ProductID     *int64     `json:"product_id,omitempty"`
-	TonsMoved     float64    `json:"tons_moved"`
-	PcsMoved      float64    `json:"pcs_moved"`
-	WorkType      string     `json:"work_type"`
-	LocationFrom  string     `json:"location_from,omitempty"`
-	LocationTo    string     `json:"location_to,omitempty"`
-	RatePerTon    *float64   `json:"rate_per_ton,omitempty"`
-	RatePerHour   *float64   `json:"rate_per_hour,omitempty"`
-	Earnings      float64    `json:"earnings"`
-	Notes         string     `json:"notes,omitempty"`
-	CreatedBy     *int64     `json:"created_by,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	ID           int64     `json:"id"`
+	LoaderID     int64     `json:"loader_id"`
+	WorkDate     time.Time `json:"work_date"`
+	ShiftStart   string    `json:"shift_start"` // HH:MM:SS
+	ShiftEnd     string    `json:"shift_end"`   // HH:MM:SS
+	HoursWorked  float64   `json:"hours_worked"`
+	ProductID    *int64    `json:"product_id,omitempty"`
+	TonsMoved    float64   `json:"tons_moved"`
+	PcsMoved     float64   `json:"pcs_moved"`
+	WorkType     string    `json:"work_type"`
+	LocationFrom string    `json:"location_from,omitempty"`
+	LocationTo   string    `json:"location_to,omitempty"`
+	RatePerTon   *float64  `json:"rate_per_ton,omitempty"`
+	RatePerHour  *float64  `json:"rate_per_hour,omitempty"`
+	Earnings     float64   `json:"earnings"`
+	Notes        string    `json:"notes,omitempty"`
+	CreatedBy    *int64    `json:"created_by,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // Counterparty represents a supplier or buyer
 type Counterparty struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	INN       string    `json:"inn,omitempty"`
-	Phone     string    `json:"phone,omitempty"`
-	Email     string    `json:"email,omitempty"`
-	Address   string    `json:"address,omitempty"`
-	IsSupplier bool     `json:"is_supplier"`
-	IsBuyer   bool      `json:"is_buyer"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         int64     `json:"id"`
+	Name       string    `json:"name"`
+	INN        string    `json:"inn,omitempty"`
+	Phone      string    `json:"phone,omitempty"`
+	Email      string    `json:"email,omitempty"`
+	Address    string    `json:"address,omitempty"`
+	IsSupplier bool      `json:"is_supplier"`
+	IsBuyer    bool      `json:"is_buyer"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // Stock represents current stock level for a product
 type Stock struct {
-	ProductID         int64   `json:"product_id"`
-	SKU               string  `json:"sku"`
-	Name              string  `json:"name"`
-	BaseUnit          string  `json:"base_unit"`
-	ConversionFactor  float64 `json:"conversion_factor"`
-	TotalReceiptTon   float64 `json:"total_receipt_ton"`
-	TotalSalesTon     float64 `json:"total_sales_ton"`
-	StockTon          float64 `json:"stock_ton"`
-	StockPcs          float64 `json:"stock_pcs"`
-	MinStockTon       float64 `json:"min_stock_ton"`
-	StockStatus       string  `json:"stock_status"` // OK, LOW
+	ProductID        int64    `json:"product_id"`
+	SKU              string   `json:"sku"`
+	Name             string   `json:"name"`
+	BaseUnit         string   `json:"base_unit"`
+	ConversionFactor float64  `json:"conversion_factor"`
+	TotalReceiptTon  float64  `json:"total_receipt_ton"`
+	TotalSalesTon    float64  `json:"total_sales_ton"`
+	StockTon         float64  `json:"stock_ton"`
+	StockPcs         float64  `json:"stock_pcs"`
+	MinStockTon      float64  `json:"min_stock_ton"`
+	StockStatus      string   `json:"stock_status"` // OK, LOW
+	NameRu           string   `json:"name_ru,omitempty"`
+	NameUz           string   `json:"name_uz,omitempty"`
+	NameTg           string   `json:"name_tg,omitempty"`
+	SalePriceBag     *float64 `json:"sale_price_bag,omitempty"`
 }
 
 // LoaderProductivity represents loader KPI for a period
@@ -187,48 +195,48 @@ type LoaderProductivity struct {
 
 // DebtOverdue represents an overdue debt with buyer info
 type DebtOverdue struct {
-	ID          int64     `json:"id"`
-	BuyerName   string    `json:"buyer_name"`
-	BuyerPhone  string    `json:"buyer_phone"`
-	AmountTon   float64   `json:"amount_ton"`
-	AmountMoney float64   `json:"amount_money"`
-	DueAt       time.Time `json:"due_at"`
-	DaysOverdue int       `json:"days_overdue"`
-	SaleDocNumber string  `json:"sale_doc_number"`
-	SaleDate    time.Time `json:"sale_date"`
+	ID            int64     `json:"id"`
+	BuyerName     string    `json:"buyer_name"`
+	BuyerPhone    string    `json:"buyer_phone"`
+	AmountTon     float64   `json:"amount_ton"`
+	AmountMoney   float64   `json:"amount_money"`
+	DueAt         time.Time `json:"due_at"`
+	DaysOverdue   int       `json:"days_overdue"`
+	SaleDocNumber string    `json:"sale_doc_number"`
+	SaleDate      time.Time `json:"sale_date"`
 }
 
 // PushNotification represents a push notification payload
 type PushNotification struct {
-	Title   string `json:"title"`
-	Body    string `json:"body"`
-	Data    map[string]string `json:"data,omitempty"`
-	Token   string `json:"token,omitempty"` // device token
-	ChatID  string `json:"chat_id,omitempty"` // for telegram
+	Title  string            `json:"title"`
+	Body   string            `json:"body"`
+	Data   map[string]string `json:"data,omitempty"`
+	Token  string            `json:"token,omitempty"`   // device token
+	ChatID string            `json:"chat_id,omitempty"` // for telegram
 }
 
 // Request/Response DTOs
 
 type CreateProductRequest struct {
-	SKU                string  `json:"sku" validate:"required,max=50"`
-	Name               string  `json:"name" validate:"required,max=255"`
-	Description        string  `json:"description,omitempty"`
-	BaseUnitID         int16   `json:"base_unit_id" validate:"required"`
-	SecondaryUnitID    *int16  `json:"secondary_unit_id,omitempty"`
-	ConversionFactor   float64 `json:"conversion_factor" validate:"required,gt=0"`
-	ConversionPrecision int16   `json:"conversion_precision,omitempty"`
-	WeightPerUnitKg    *float64 `json:"weight_per_unit_kg,omitempty"`
-	MinStockTon        float64 `json:"min_stock_ton,omitempty"`
+	SKU                 string   `json:"sku" validate:"required,max=50"`
+	Name                string   `json:"name" validate:"required,max=255"`
+	Description         string   `json:"description,omitempty"`
+	BaseUnitID          int16    `json:"base_unit_id" validate:"required"`
+	SecondaryUnitID     *int16   `json:"secondary_unit_id,omitempty"`
+	ConversionFactor    float64  `json:"conversion_factor" validate:"required,gt=0"`
+	ConversionPrecision int16    `json:"conversion_precision,omitempty"`
+	WeightPerUnitKg     *float64 `json:"weight_per_unit_kg,omitempty"`
+	MinStockTon         float64  `json:"min_stock_ton,omitempty"`
 }
 
 type CreateReceiptRequest struct {
-	DocNumber     string  `json:"doc_number" validate:"required,max=50"`
-	DocDate       string  `json:"doc_date" validate:"required"` // YYYY-MM-DD
-	SupplierID    int64   `json:"supplier_id" validate:"required"`
-	ProductID     int64   `json:"product_id" validate:"required"`
-	QtyTon        float64 `json:"qty_ton" validate:"required,gt=0"`
-	UnitPriceTon  *float64 `json:"unit_price_ton,omitempty"`
-	Notes         string  `json:"notes,omitempty"`
+	DocNumber    string   `json:"doc_number" validate:"required,max=50"`
+	DocDate      string   `json:"doc_date" validate:"required"` // YYYY-MM-DD
+	SupplierID   int64    `json:"supplier_id" validate:"required"`
+	ProductID    int64    `json:"product_id" validate:"required"`
+	QtyTon       float64  `json:"qty_ton" validate:"required,gt=0"`
+	UnitPriceTon *float64 `json:"unit_price_ton,omitempty"`
+	Notes        string   `json:"notes,omitempty"`
 }
 
 type CreateSaleRequest struct {
@@ -271,7 +279,7 @@ type CreateDebtPaymentRequest struct {
 
 type CreateLoaderWorkRequest struct {
 	LoaderID     int64    `json:"loader_id" validate:"required"`
-	WorkDate     string   `json:"work_date" validate:"required"` // YYYY-MM-DD
+	WorkDate     string   `json:"work_date" validate:"required"`   // YYYY-MM-DD
 	ShiftStart   string   `json:"shift_start" validate:"required"` // HH:MM
 	ShiftEnd     string   `json:"shift_end" validate:"required"`   // HH:MM
 	ProductID    *int64   `json:"product_id,omitempty"`

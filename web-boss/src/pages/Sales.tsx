@@ -38,8 +38,10 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
 
   useEffect(() => {
     if (!productId) return;
+    const chosen = products.get(Number(productId));
     const last = lastPriceTon(desk.sales, Number(productId));
-    if (last > 0) setPriceBag(String(Math.round(last / bagsPerTon(products.get(Number(productId))))));
+    if (last > 0) setPriceBag(String(Math.round(last / bagsPerTon(chosen))));
+    else if (Number(chosen?.sale_price_bag) > 0) setPriceBag(String(Math.round(Number(chosen?.sale_price_bag))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId]);
 
@@ -69,7 +71,7 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
       });
       setReceipt({
         buyer: buyer.trim(),
-        product: shownBrand(product.name),
+        product: shownBrand(product.name, product),
         qty: `${bags(qtyTon * perTon)} ${t('bags')}`,
         total: `${money(sale?.total_amount ?? qtyTon * priceTon)} ${t('sum')}`,
         doc: String(sale?.doc_number || ''),
@@ -152,7 +154,7 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
                 <li key={row.id}>
                   <div>
                     <b>{buyers.get(Number(row.buyer_id)) || '—'}</b>
-                    <span className="sub">{shownDay(row.doc_date)} · {rowProduct?.name ? shownBrand(rowProduct.name) : '—'}</span>
+                    <span className="sub">{shownDay(row.doc_date)} · {rowProduct?.name ? shownBrand(rowProduct.name, rowProduct) : '—'}</span>
                   </div>
                   <div className="end">
                     <b>{bags(Number(row.qty_ton) * rowPerTon)} {t('bags')}</b>

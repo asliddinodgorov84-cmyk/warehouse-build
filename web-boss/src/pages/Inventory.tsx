@@ -71,7 +71,7 @@ export function Inventory({ desk, token, onChanged, toast }: PageProps) {
                   const diff = typed === '' ? null : Number(typed) - row.bookBags;
                   return (
                     <tr key={row.id}>
-                      <td>{shownBrand(row.name)}</td>
+                      <td>{shownBrand(row.name, row)}</td>
                       <td className="num">{bags(row.bookBags)} {t('bags')}</td>
                       <td className="num">
                         <input type="number" min="0" step="1" value={typed} aria-label={`${t('actualQty')}: ${row.name}`}
@@ -104,7 +104,7 @@ export function Inventory({ desk, token, onChanged, toast }: PageProps) {
             return (
               <li key={row.id}>
                 <div>
-                  <b>{shownBrand(row.product_name)}</b>
+                  <b>{shownBrand(row.product_name, row)}</b>
                   <span className="sub">{shownDay(row.count_date)} · {t('bookQty')}: {bags(Number(row.book_ton) * perTon)} · {t('actualQty')}: {bags(Number(row.actual_ton) * perTon)}</span>
                 </div>
                 <div className="end">

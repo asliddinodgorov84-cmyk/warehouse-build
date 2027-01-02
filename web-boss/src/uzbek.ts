@@ -26,6 +26,8 @@ const errorRules: Rule[] = [
   [/reason \(3\+ characters\)/, 'Марка, миқдор ва сабабни ёзинг (камида 3 белги)'],
   [/^(?:name, bag_kg|min_bags|product_id and actual_ton|name_ru)/, 'Майдонларни тўғри тўлдиринг'],
   [/^sale_price_bag/, 'Нарх нотўғри'],
+  [/^у марки ещё есть остаток$/, 'Маркада ҳали қолдиқ бор'],
+  [/^brand is hidden$/, 'Марка яширилган'],
   [/^invalid brand$/, 'Марка нотўғри'],
   [/^username, full name and a password of 8\+ characters are required$/, 'Логин, исм ва камида 8 белгили парол керак'],
   [/^username is reserved$/, 'Бу логин банд, бошқасини танланг'],

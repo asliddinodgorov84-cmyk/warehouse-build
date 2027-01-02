@@ -82,7 +82,7 @@ export function WriteOffs({ desk, token, onChanged, toast }: PageProps) {
             {withoutScenario(list).map((row) => (
               <li key={row.id}>
                 <div>
-                  <b>{shownBrand(row.product_name)}</b>
+                  <b>{shownBrand(row.product_name, row)}</b>
                   <span className="sub">{shownDay(row.doc_date)} · {row.reason}</span>
                 </div>
                 <div className="end">

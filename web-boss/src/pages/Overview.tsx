@@ -56,7 +56,7 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
         return (
           <div className="alert-strip" key={row.id}>
             {t('alertLow', {
-              name: shownBrand(row.product_name),
+              name: shownBrand(row.product_name, products.get(Number(row.product_id))),
               left: `${bags(Number(row.stock_ton) * factor)} ${t('bags')}`,
               min: `${bags(Number(row.min_ton) * factor)} ${t('bags')}`,
             })}
@@ -102,7 +102,7 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
               <li key={row.id}>
                 <div>
                   <b>{buyers.get(Number(row.buyer_id)) || '—'}</b>
-                  <span className="sub">{shownBrand(products.get(Number(row.product_id))?.name) || '—'}</span>
+                  <span className="sub">{shownBrand(products.get(Number(row.product_id))?.name, products.get(Number(row.product_id))) || '—'}</span>
                 </div>
                 <div className="end">
                   <b>{bags(Number(row.qty_ton) * perTon(row.product_id))} {t('bags')}</b>
