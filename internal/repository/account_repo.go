@@ -25,8 +25,9 @@ type AccountRepo struct{ pool *pgxpool.Pool }
 func NewAccountRepo(pool *pgxpool.Pool) *AccountRepo { return &AccountRepo{pool: pool} }
 
 // Migrate prepares the two web logins: boss (role manager, sees everything) and
-// admin (role admin, the seller: sales and stock only). Both use LOGIN_PASSWORD.
-func (r *AccountRepo) Migrate(ctx context.Context, loginPassword string) error {
+// admin (role admin, the seller: sales and stock only). Each login has its own
+// password. Extra sellers are created later with their own bcrypt hash.
+func (r *AccountRepo) Migrate(ctx context.Context, bossPassword, adminPassword string) error {
 	statements := []string{
 		`ALTER TABLE app_users ADD COLUMN IF NOT EXISTS password_hash TEXT`,
 		`INSERT INTO app_users (username, full_name, role)
@@ -66,7 +67,10 @@ func (r *AccountRepo) Migrate(ctx context.Context, loginPassword string) error {
 			return err
 		}
 	}
-	if err := r.syncLoginPassword(ctx, loginPassword); err != nil {
+	if err := r.syncAccountPassword(ctx, "boss", bossPassword, "BOSS_PASSWORD or LOGIN_PASSWORD"); err != nil {
+		return err
+	}
+	if err := r.syncAccountPassword(ctx, "admin", adminPassword, "ADMIN_PASSWORD or LOGIN_PASSWORD"); err != nil {
 		return err
 	}
 	_, err := r.pool.Exec(ctx, `
@@ -82,57 +86,80 @@ func (r *AccountRepo) Migrate(ctx context.Context, loginPassword string) error {
 	return err
 }
 
-// syncLoginPassword keeps admin and boss on the password from LOGIN_PASSWORD.
-// When the variable is empty the stored passwords stay as they are, and the
-// server refuses to start only if a login would be left without a password.
-func (r *AccountRepo) syncLoginPassword(ctx context.Context, password string) error {
-	rows, err := r.pool.Query(ctx, `
-		SELECT id, username, COALESCE(password_hash, '')
-		FROM app_users WHERE username IN ('admin', 'boss')`)
+// syncAccountPassword keeps one built-in login on the password from the
+// environment. When that password is empty the stored hash stays, and the
+// server refuses to start only if the login would be left without a password.
+func (r *AccountRepo) syncAccountPassword(ctx context.Context, username, password, envName string) error {
+	var id int64
+	var hash string
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, COALESCE(password_hash, '')
+		FROM app_users WHERE username = $1`, username).Scan(&id, &hash)
 	if err != nil {
 		return err
 	}
-	type login struct {
-		id         int64
-		name, hash string
-	}
-	var logins []login
-	for rows.Next() {
-		var l login
-		if err := rows.Scan(&l.id, &l.name, &l.hash); err != nil {
-			rows.Close()
-			return err
+	if strings.TrimSpace(password) == "" {
+		if hash == "" {
+			return fmt.Errorf("%s is required: %s has no password yet", envName, username)
 		}
-		logins = append(logins, l)
+		return nil
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	if hash != "" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil {
+		return nil
+	}
+	next, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
 		return err
 	}
+	_, err = r.pool.Exec(ctx, `UPDATE app_users SET password_hash = $1 WHERE id = $2`, string(next), id)
+	return err
+}
 
-	var missing []string
-	for _, l := range logins {
-		if strings.TrimSpace(password) == "" {
-			if l.hash == "" {
-				missing = append(missing, l.name)
-			}
-			continue
-		}
-		if l.hash != "" && bcrypt.CompareHashAndPassword([]byte(l.hash), []byte(password)) == nil {
-			continue
-		}
-		hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-		if err != nil {
-			return err
-		}
-		if _, err := r.pool.Exec(ctx, `UPDATE app_users SET password_hash = $1 WHERE id = $2`, string(hash), l.id); err != nil {
-			return err
-		}
+// CreateSeller adds a seller with role admin and a personal bcrypt hash.
+// The built-in admin and boss names stay reserved.
+func (r *AccountRepo) CreateSeller(ctx context.Context, username, fullName, password string) (*Account, error) {
+	username = strings.ToLower(strings.TrimSpace(username))
+	fullName = strings.TrimSpace(fullName)
+	if username == "" || fullName == "" || len([]rune(password)) < 8 {
+		return nil, fmt.Errorf("username, full name and a password of 8+ characters are required")
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("LOGIN_PASSWORD is required: %s have no password yet", strings.Join(missing, ", "))
+	if username == "boss" || username == "admin" {
+		return nil, fmt.Errorf("username is reserved")
 	}
-	return nil
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	account := &Account{Username: username, FullName: fullName, Role: "admin", Active: true}
+	err = r.pool.QueryRow(ctx, `
+		INSERT INTO app_users (username, full_name, role, password_hash)
+		VALUES ($1, $2, 'admin', $3)
+		RETURNING id`, username, fullName, string(hash)).Scan(&account.ID)
+	if err != nil {
+		return nil, err
+	}
+	return account, nil
+}
+
+func (r *AccountRepo) ListSellers(ctx context.Context) ([]Account, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, username, full_name, role, is_active
+		FROM app_users
+		WHERE role = 'admin'
+		ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Account{}
+	for rows.Next() {
+		var account Account
+		if err := rows.Scan(&account.ID, &account.Username, &account.FullName, &account.Role, &account.Active); err != nil {
+			return nil, err
+		}
+		out = append(out, account)
+	}
+	return out, rows.Err()
 }
 
 func (r *AccountRepo) ByUsername(ctx context.Context, username string) (*Account, error) {

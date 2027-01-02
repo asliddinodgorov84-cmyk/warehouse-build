@@ -8,13 +8,13 @@ import (
 	"syscall"
 	"time"
 
+	"go.uber.org/zap"
 	"warehouse/config"
 	"warehouse/internal/db"
 	"warehouse/internal/handler"
 	"warehouse/internal/repository"
 	"warehouse/internal/service"
 	"warehouse/internal/worker"
-	"go.uber.org/zap"
 )
 
 func main() {
@@ -49,7 +49,7 @@ func main() {
 	ledgerRepo := repository.NewLedgerRepo(pool)
 
 	accountRepo := repository.NewAccountRepo(pool)
-	if err := accountRepo.Migrate(ctx, cfg.LoginPassword); err != nil {
+	if err := accountRepo.Migrate(ctx, cfg.BossPassword, cfg.AdminPassword); err != nil {
 		sugar.Fatalf("Failed to prepare accounts: %v", err)
 	}
 

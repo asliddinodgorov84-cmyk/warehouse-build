@@ -15,6 +15,8 @@ type Config struct {
 	Worker        WorkerConfig
 	Gemini        GeminiConfig
 	LoginPassword string
+	BossPassword  string
+	AdminPassword string
 }
 
 // GeminiConfig is read only on the server. The API key never goes to the browser.
@@ -39,9 +41,9 @@ type DatabaseConfig struct {
 }
 
 type PushConfig struct {
-	Provider   string // "firebase", "onesignal", "telegram", "mock"
-	APIKey     string
-	AppID      string
+	Provider         string // "firebase", "onesignal", "telegram", "mock"
+	APIKey           string
+	AppID            string
 	TelegramBotToken string
 	TelegramChatID   string
 	OperatorPhone    string
@@ -79,8 +81,19 @@ func Load() *Config {
 		}
 	}
 
-	// The admin/boss password comes only from the environment; there is no default.
+	// Passwords come only from the environment; there is no default.
+	// BOSS_PASSWORD and ADMIN_PASSWORD split the two logins. LOGIN_PASSWORD
+	// remains the fallback so a live deploy that still has only that variable
+	// keeps signing in until the separate passwords are set.
 	loginPassword := os.Getenv("LOGIN_PASSWORD")
+	bossPassword := os.Getenv("BOSS_PASSWORD")
+	adminPassword := os.Getenv("ADMIN_PASSWORD")
+	if bossPassword == "" {
+		bossPassword = loginPassword
+	}
+	if adminPassword == "" {
+		adminPassword = loginPassword
+	}
 
 	return &Config{
 		Server: ServerConfig{
@@ -107,6 +120,8 @@ func Load() *Config {
 			Model:  getEnv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
 		},
 		LoginPassword: loginPassword,
+		BossPassword:  bossPassword,
+		AdminPassword: adminPassword,
 	}
 }
 

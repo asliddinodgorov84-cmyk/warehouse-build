@@ -1,10 +1,21 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"warehouse/internal/models"
+	"warehouse/internal/repository"
 )
+
+func saleFail(h *Handler, w http.ResponseWriter, err error, notFound string) {
+	if errors.Is(err, repository.ErrNotEnoughStock) || strings.Contains(err.Error(), "not enough stock") || strings.Contains(err.Error(), "недостаточно остатка") {
+		h.respondError(w, http.StatusConflict, err.Error(), "NOT_ENOUGH_STOCK", nil)
+		return
+	}
+	h.handleError(w, err, notFound)
+}
 
 func (h *Handler) createSale(w http.ResponseWriter, r *http.Request) {
 	var req models.CreateSaleRequest
@@ -20,10 +31,10 @@ func (h *Handler) createSale(w http.ResponseWriter, r *http.Request) {
 	userID := h.getUserID(r)
 	sale, err := h.saleSvc.Create(r.Context(), &req, userID)
 	if err != nil {
-		h.handleError(w, err, "")
+		saleFail(h, w, err, "")
 		return
 	}
-
+	h.audit(r, "price", "sale", sale.ID, nil, map[string]any{"unit_price_ton": sale.UnitPriceTon, "qty_ton": sale.QtyTon})
 	h.respondSuccess(w, http.StatusCreated, "sale created", sale)
 }
 
@@ -93,12 +104,17 @@ func (h *Handler) updateSale(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userID := h.getUserID(r)
+	before, _ := h.saleSvc.GetByID(r.Context(), id)
 	sale, err := h.saleSvc.Update(r.Context(), id, &req, userID)
 	if err != nil {
-		h.handleError(w, err, "sale not found")
+		saleFail(h, w, err, "sale not found")
 		return
 	}
-
+	var oldPrice any
+	if before != nil {
+		oldPrice = before.UnitPriceTon
+	}
+	h.audit(r, "price", "sale", sale.ID, map[string]any{"unit_price_ton": oldPrice}, map[string]any{"unit_price_ton": sale.UnitPriceTon})
 	h.respondSuccess(w, http.StatusOK, "sale updated", sale)
 }
 

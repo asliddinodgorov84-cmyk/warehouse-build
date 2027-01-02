@@ -49,7 +49,7 @@ var sellerRoutes = []struct {
 }{
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/(stock|products|sales)(/\d+)?/?$`)},
 	{http.MethodGet, regexp.MustCompile(`^/api/v1/(units|counterparties/buyers|tts|assistant/gemini)/?$`)},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices|assistant/gemini)/?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices|assistant/gemini|auth/logout)/?$`)},
 }
 
 func sellerMay(r *http.Request) bool {
@@ -69,6 +69,19 @@ func (h *Handler) ledgerFail(w http.ResponseWriter, err error) {
 		h.respondError(w, http.StatusConflict, "недостаточно остатка: "+strings.TrimPrefix(err.Error(), repository.ErrNotEnoughStock.Error()+": ")+" т", "NOT_ENOUGH_STOCK", nil)
 	default:
 		h.handleError(w, err, "")
+	}
+}
+
+func rowID(row repository.Row) int64 {
+	switch v := row["id"].(type) {
+	case int64:
+		return v
+	case int32:
+		return int64(v)
+	case float64:
+		return int64(v)
+	default:
+		return 0
 	}
 }
 
@@ -162,6 +175,7 @@ func (h *Handler) createWriteOff(w http.ResponseWriter, r *http.Request) {
 		h.ledgerFail(w, err)
 		return
 	}
+	h.audit(r, "writeoff", "write_off", rowID(row), nil, row)
 	h.respondSuccess(w, http.StatusCreated, "write-off recorded", row)
 }
 
@@ -190,6 +204,9 @@ func (h *Handler) createInventory(w http.ResponseWriter, r *http.Request) {
 		h.ledgerFail(w, err)
 		return
 	}
+	h.audit(r, "inventory", "inventory_count", rowID(row), map[string]any{"book_ton": row["book_ton"]}, map[string]any{
+		"actual_ton": row["actual_ton"], "diff_ton": row["diff_ton"], "applied": row["applied"],
+	})
 	h.respondSuccess(w, http.StatusCreated, "count recorded", row)
 }
 
@@ -216,10 +233,12 @@ func (h *Handler) updateDebtDue(w http.ResponseWriter, r *http.Request) {
 		h.respondError(w, http.StatusBadRequest, "due_at must be RFC3339", "BAD_REQUEST", nil)
 		return
 	}
+	oldDue, _ := h.ledger.DebtDue(r.Context(), id)
 	if err := h.ledger.UpdateDebtDue(r.Context(), id, due); err != nil {
 		h.ledgerFail(w, err)
 		return
 	}
+	h.audit(r, "debt_due", "debt", id, map[string]any{"due_at": oldDue}, map[string]any{"due_at": due.Format(time.RFC3339)})
 	h.respondSuccess(w, http.StatusOK, "due date updated", nil)
 }
 

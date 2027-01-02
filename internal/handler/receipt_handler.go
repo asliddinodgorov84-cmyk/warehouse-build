@@ -23,7 +23,7 @@ func (h *Handler) createReceipt(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err, "")
 		return
 	}
-
+	h.audit(r, "price", "receipt", receipt.ID, nil, map[string]any{"unit_price_ton": receipt.UnitPriceTon})
 	h.respondSuccess(w, http.StatusCreated, "receipt created", receipt)
 }
 
@@ -83,13 +83,18 @@ func (h *Handler) updateReceipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before, _ := h.receiptSvc.GetByID(r.Context(), id)
 	userID := h.getUserID(r)
 	receipt, err := h.receiptSvc.Update(r.Context(), id, &req, userID)
 	if err != nil {
 		h.handleError(w, err, "receipt not found")
 		return
 	}
-
+	var oldPrice any
+	if before != nil {
+		oldPrice = before.UnitPriceTon
+	}
+	h.audit(r, "price", "receipt", receipt.ID, map[string]any{"unit_price_ton": oldPrice}, map[string]any{"unit_price_ton": receipt.UnitPriceTon})
 	h.respondSuccess(w, http.StatusOK, "receipt updated", receipt)
 }
 

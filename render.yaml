@@ -16,6 +16,10 @@ services:
       # PORT is injected by Render automatically — do not hardcode it
       - key: LOGIN_PASSWORD
         sync: false
+      - key: BOSS_PASSWORD
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
+	"warehouse/internal/actor"
 	"warehouse/internal/models"
 )
 
@@ -44,10 +46,12 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := hex.EncodeToString(buf)
+	now := time.Now()
 	h.sessions.Store(token, authSession{
-		UserID:  account.ID,
-		Role:    account.Role,
-		Expires: time.Now().Add(12 * time.Hour),
+		UserID:   account.ID,
+		Role:     account.Role,
+		Expires:  now.Add(sessionLife),
+		LastSeen: now,
 	})
 
 	h.respondSuccess(w, http.StatusOK, "login successful", models.LoginResponse{
@@ -59,6 +63,56 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 			Role:     account.Role,
 		},
 	})
+}
+
+func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
+	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if token != "" {
+		h.sessions.Delete(token)
+	}
+	h.respondSuccess(w, http.StatusOK, "logged out", nil)
+}
+
+func (h *Handler) listStaff(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.accounts.ListSellers(r.Context())
+	if err != nil {
+		h.handleError(w, err, "")
+		return
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, map[string]any{
+			"id": row.ID, "username": row.Username, "full_name": row.FullName, "role": row.Role, "is_active": row.Active,
+		})
+	}
+	h.respondSuccess(w, http.StatusOK, "ok", out)
+}
+
+func (h *Handler) createStaff(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username string `json:"username"`
+		FullName string `json:"full_name"`
+		Password string `json:"password"`
+	}
+	if err := h.bindJSON(r, &req); err != nil {
+		h.respondError(w, http.StatusBadRequest, "invalid request body", "BAD_REQUEST", nil)
+		return
+	}
+	account, err := h.accounts.CreateSeller(r.Context(), req.Username, req.FullName, req.Password)
+	if err != nil {
+		h.respondError(w, http.StatusBadRequest, err.Error(), "BAD_REQUEST", nil)
+		return
+	}
+	h.audit(r, "create", "staff", account.ID, nil, map[string]any{"username": account.Username, "role": account.Role})
+	h.respondSuccess(w, http.StatusCreated, "seller created", map[string]any{
+		"id": account.ID, "username": account.Username, "full_name": account.FullName, "role": account.Role,
+	})
+}
+
+func (h *Handler) audit(r *http.Request, action, entity string, entityID int64, oldValue, newValue any) {
+	if err := h.ledger.WriteAudit(r.Context(), actor.Role(r.Context()), action, entity, entityID, oldValue, newValue); err != nil {
+		h.logger.Warn("audit log write failed", zap.Error(err))
+	}
 }
 
 func (h *Handler) sendReport(w http.ResponseWriter, r *http.Request) {

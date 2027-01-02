@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"warehouse/internal/models"
@@ -11,10 +10,10 @@ import (
 )
 
 type SaleService struct {
-	repo          *repository.SaleRepo
-	productRepo   *repository.ProductRepo
-	debtRepo      *repository.DebtRepo
-	stockRepo     *repository.StockRepo
+	repo        *repository.SaleRepo
+	productRepo *repository.ProductRepo
+	debtRepo    *repository.DebtRepo
+	stockRepo   *repository.StockRepo
 }
 
 func NewSaleService(repo *repository.SaleRepo, productRepo *repository.ProductRepo,
@@ -37,13 +36,16 @@ func (s *SaleService) Create(ctx context.Context, req *models.CreateSaleRequest,
 		return nil, errors.New("invalid doc_date format, use YYYY-MM-DD")
 	}
 
-	// Check stock availability
-	available, stockTon, err := s.stockRepo.CheckAvailability(ctx, req.ProductID, req.QtyTon)
-	if err != nil {
-		return nil, err
-	}
-	if !available {
-		return nil, fmt.Errorf("недостаточно остатка: есть %.3f т", stockTon)
+	var dueAt time.Time
+	if req.CreateDebt {
+		if req.DebtDueAt == "" {
+			return nil, errors.New("debt_due_at is required when create_debt=true")
+		}
+		parsed, err := time.Parse(time.RFC3339, req.DebtDueAt)
+		if err != nil {
+			return nil, errors.New("invalid debt_due_at format, use RFC3339")
+		}
+		dueAt = parsed
 	}
 
 	sale := &models.Sale{
@@ -68,41 +70,20 @@ func (s *SaleService) Create(ctx context.Context, req *models.CreateSaleRequest,
 		}
 	}
 
-	// Create sale first
-	if err := s.repo.Create(ctx, sale); err != nil {
+	var debt *models.Debt
+	if req.CreateDebt {
+		debt = &models.Debt{
+			BuyerID:   req.BuyerID,
+			AmountTon: req.QtyTon,
+			DueAt:     dueAt,
+			Status:    "open",
+			Notes:     req.Notes,
+			CreatedBy: &userID,
+		}
+	}
+	if err := s.repo.CreatePosted(ctx, sale, debt); err != nil {
 		return nil, err
 	}
-
-	// Create debt if requested
-	if req.CreateDebt {
-		if req.DebtDueAt == "" {
-			return nil, errors.New("debt_due_at is required when create_debt=true")
-		}
-		dueAt, err := time.Parse(time.RFC3339, req.DebtDueAt)
-		if err != nil {
-			return nil, errors.New("invalid debt_due_at format, use RFC3339")
-		}
-
-		debt := &models.Debt{
-			BuyerID:     req.BuyerID,
-			SaleID:      &sale.ID,
-			AmountTon:   req.QtyTon,
-			AmountMoney: sale.TotalAmount,
-			DueAt:       dueAt,
-			Status:      "open",
-			Notes:       req.Notes,
-			CreatedBy:   &userID,
-		}
-		if err := s.debtRepo.Create(ctx, debt); err != nil {
-			return nil, err
-		}
-		// Link debt to sale
-		if err := s.repo.UpdateDebtID(ctx, sale.ID, debt.ID); err != nil {
-			return nil, err
-		}
-		sale.DebtID = &debt.ID
-	}
-
 	return sale, nil
 }
 
@@ -135,7 +116,10 @@ func (s *SaleService) Update(ctx context.Context, id int64, req *models.CreateSa
 	sale.QtyTon = req.QtyTon
 	sale.UnitPriceTon = req.UnitPriceTon
 	sale.Notes = req.Notes
-	return sale, s.repo.Update(ctx, sale)
+	if err := s.repo.Update(ctx, sale); err != nil {
+		return nil, err
+	}
+	return sale, nil
 }
 
 func (s *SaleService) Delete(ctx context.Context, id int64) error {

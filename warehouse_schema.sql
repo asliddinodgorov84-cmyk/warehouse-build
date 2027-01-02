@@ -579,7 +579,7 @@ BEGIN
     END IF;
 
     IF v_stock < NEW.qty_ton THEN
-        RAISE WARNING 'low stock: product % has % ton, sale asks % ton',
+        RAISE EXCEPTION 'not enough stock: product % has % ton, sale asks % ton',
             NEW.product_id, v_stock, NEW.qty_ton;
     END IF;
 

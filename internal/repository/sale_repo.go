@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"warehouse/internal/models"
 )
@@ -14,14 +16,72 @@ type SaleRepo struct{ pool *pgxpool.Pool }
 func NewSaleRepo(pool *pgxpool.Pool) *SaleRepo { return &SaleRepo{pool: pool} }
 
 func (r *SaleRepo) Create(ctx context.Context, s *models.Sale) error {
-	query := `
+	return r.CreatePosted(ctx, s, nil)
+}
+
+// CreatePosted locks the product, checks the remaining tons and writes the sale
+// and its optional debt in one transaction. A concurrent sale cannot push stock
+// below zero: the second transaction waits on the lock and then fails.
+func (r *SaleRepo) CreatePosted(ctx context.Context, s *models.Sale, debt *models.Debt) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	stock, err := lockStock(ctx, tx, s.ProductID)
+	if err != nil {
+		return err
+	}
+	if s.QtyTon > stock+1e-9 {
+		return fmt.Errorf("%w: %.3f", ErrNotEnoughStock, stock)
+	}
+
+	err = tx.QueryRow(ctx, `
 		INSERT INTO sales (doc_number, doc_date, buyer_id, product_id, qty_ton, unit_price_ton, debt_id, status, notes, created_by, warehouse_id)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-		RETURNING id, qty_pcs, total_amount, created_at, updated_at`
-	return r.pool.QueryRow(ctx, query,
+		RETURNING id, qty_pcs, total_amount, created_at, updated_at`,
 		s.DocNumber, s.DocDate, s.BuyerID, s.ProductID,
 		s.QtyTon, s.UnitPriceTon, s.DebtID, s.Status, s.Notes, s.CreatedBy, s.WarehouseID,
 	).Scan(&s.ID, &s.QtyPcs, &s.TotalAmount, &s.CreatedAt, &s.UpdatedAt)
+	if err != nil {
+		return stockError(err)
+	}
+
+	if debt != nil {
+		debt.SaleID = &s.ID
+		debt.AmountMoney = s.TotalAmount
+		err = tx.QueryRow(ctx, `
+			INSERT INTO debts (buyer_id, sale_id, amount_ton, amount_money, due_at, status, notes, created_by)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			RETURNING id, amount_pcs, created_at, updated_at`,
+			debt.BuyerID, debt.SaleID, debt.AmountTon, debt.AmountMoney, debt.DueAt, debt.Status, debt.Notes, debt.CreatedBy,
+		).Scan(&debt.ID, &debt.AmountPcs, &debt.CreatedAt, &debt.UpdatedAt)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sales SET debt_id = $1, updated_at = now() WHERE id = $2`, debt.ID, s.ID); err != nil {
+			return err
+		}
+		s.DebtID = &debt.ID
+	}
+	return tx.Commit(ctx)
+}
+
+func lockStock(ctx context.Context, tx pgx.Tx, productID int64) (float64, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, productID); err != nil {
+		return 0, err
+	}
+	var stock float64
+	err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(qty_ton), 0)::float8 FROM stock_movements WHERE product_id = $1`, productID).Scan(&stock)
+	return stock, err
+}
+
+func stockError(err error) error {
+	if err != nil && strings.Contains(err.Error(), "not enough stock") {
+		return fmt.Errorf("%w", ErrNotEnoughStock)
+	}
+	return err
 }
 
 func (r *SaleRepo) GetByID(ctx context.Context, id int64) (*models.Sale, error) {
@@ -88,13 +148,39 @@ func (r *SaleRepo) List(ctx context.Context, page, pageSize int, search string) 
 }
 
 func (r *SaleRepo) Update(ctx context.Context, s *models.Sale) error {
-	query := `UPDATE sales SET doc_number=$1, doc_date=$2, buyer_id=$3, product_id=$4,
-		qty_ton=$5, unit_price_ton=$6, debt_id=$7, status=$8, notes=$9, updated_at=now() WHERE id=$10`
-	_, err := r.pool.Exec(ctx, query,
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var oldProduct int64
+	var oldQty float64
+	var oldStatus string
+	if err := tx.QueryRow(ctx, `SELECT product_id, qty_ton::float8, status FROM sales WHERE id = $1 FOR UPDATE`, s.ID).Scan(&oldProduct, &oldQty, &oldStatus); err != nil {
+		return err
+	}
+	if s.Status == "posted" {
+		stock, err := lockStock(ctx, tx, s.ProductID)
+		if err != nil {
+			return err
+		}
+		if oldStatus == "posted" && oldProduct == s.ProductID {
+			stock += oldQty
+		}
+		if s.QtyTon > stock+1e-9 {
+			return fmt.Errorf("%w: %.3f", ErrNotEnoughStock, stock)
+		}
+	}
+	_, err = tx.Exec(ctx, `UPDATE sales SET doc_number=$1, doc_date=$2, buyer_id=$3, product_id=$4,
+		qty_ton=$5, unit_price_ton=$6, debt_id=$7, status=$8, notes=$9, updated_at=now() WHERE id=$10`,
 		s.DocNumber, s.DocDate, s.BuyerID, s.ProductID,
 		s.QtyTon, s.UnitPriceTon, s.DebtID, s.Status, s.Notes, s.ID,
 	)
-	return err
+	if err != nil {
+		return stockError(err)
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *SaleRepo) Delete(ctx context.Context, id int64) error {

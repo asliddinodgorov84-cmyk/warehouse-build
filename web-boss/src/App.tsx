@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
-import { BossUser, Desk, clearSession, isBoss, loadDesk, loadSession, login, saveSession } from './api';
+import { BossUser, Desk, clearSession, isBoss, loadDesk, loadSession, login, logout, saveSession } from './api';
 import { Overview } from './pages/Overview';
 import { Stock } from './pages/Stock';
 import { Receipts } from './pages/Receipts';
@@ -161,6 +161,30 @@ export default function App() {
     if (token && boss) void syncPushLang(token);
   }, [token, boss, lang]);
 
+  useEffect(() => {
+    if (!token) return;
+    const idleMs = 45 * 60 * 1000;
+    let timer = 0;
+    const leave = () => {
+      void logout(token);
+      clearSession();
+      setToken(null);
+      setUser(null);
+      setDesk(null);
+    };
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(leave, idleMs);
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart'] as const;
+    events.forEach((name) => window.addEventListener(name, arm));
+    arm();
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((name) => window.removeEventListener(name, arm));
+    };
+  }, [token]);
+
   async function onLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -185,6 +209,7 @@ export default function App() {
   }
 
   function onLogout() {
+    if (token) void logout(token);
     clearSession();
     setToken(null);
     setUser(null);
@@ -285,7 +310,7 @@ export default function App() {
               </button>
             )}
             <Toggles />
-            <button type="button" className="btn ghost sm" onClick={onLogout}>{t('logout')}</button>
+            <button type="button" className="btn ghost sm logout-btn" onClick={onLogout}>{t('logout')}</button>
           </div>
         </TopBar>
         {boss && <Settings token={token} open={settingsOpen} onClose={() => setSettingsOpen(false)} toast={toast} />}

@@ -233,6 +233,30 @@ func (r *LedgerRepo) Debts(ctx context.Context) ([]Row, error) {
 		ORDER BY d.due_at ASC, d.id ASC`)
 }
 
+func (r *LedgerRepo) DebtDue(ctx context.Context, debtID int64) (string, error) {
+	var due string
+	err := r.pool.QueryRow(ctx, `SELECT due_at::text FROM debts WHERE id = $1`, debtID).Scan(&due)
+	return due, err
+}
+
+func (r *LedgerRepo) WriteAudit(ctx context.Context, role, action, entity string, entityID int64, oldValue, newValue any) error {
+	oldJSON, err := json.Marshal(oldValue)
+	if err != nil {
+		return err
+	}
+	newJSON, err := json.Marshal(newValue)
+	if err != nil {
+		return err
+	}
+	if role == "" {
+		role = "unknown"
+	}
+	_, err = r.pool.Exec(ctx, `
+		INSERT INTO audit_logs (user_role, action, entity, entity_id, old_value, new_value)
+		VALUES ($1, $2, $3, $4, $5, $6)`, role, action, entity, entityID, oldJSON, newJSON)
+	return err
+}
+
 func (r *LedgerRepo) UpdateDebtDue(ctx context.Context, debtID int64, dueAt time.Time) error {
 	tag, err := r.pool.Exec(ctx, `
 		UPDATE debts SET due_at = $2, reminded_at = NULL

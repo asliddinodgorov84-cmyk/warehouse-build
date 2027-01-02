@@ -108,6 +108,14 @@ export function docNumber(prefix: string) {
   return `${prefix}-${stamp}-${Math.floor(Math.random() * 900 + 100)}`;
 }
 
+export async function logout(token: string) {
+  try {
+    await request('/auth/logout', token, { method: 'POST' });
+  } catch {
+    /* The local session is cleared even if the server is unreachable. */
+  }
+}
+
 export async function login(username: string, password: string) {
   const body = await request('/auth/login', null, {
     method: 'POST',

@@ -29,27 +29,33 @@ import (
 )
 
 type Handler struct {
-	productSvc    *service.ProductService
-	receiptSvc    *service.ReceiptService
-	saleSvc       *service.SaleService
-	debtSvc       *service.DebtService
-	loaderSvc     *service.LoaderService
-	stockSvc      *service.StockService
+	productSvc      *service.ProductService
+	receiptSvc      *service.ReceiptService
+	saleSvc         *service.SaleService
+	debtSvc         *service.DebtService
+	loaderSvc       *service.LoaderService
+	stockSvc        *service.StockService
 	counterpartySvc *service.CounterpartyService
-	deviceSvc     *service.DeviceService
-	auditSvc      *service.AuditService
-	accounts      *repository.AccountRepo
-	ledger        *repository.LedgerRepo
-	gemini        *service.GeminiService
-	sessions      sync.Map
-	validate      *validator.Validate
-	logger        *zap.Logger
+	deviceSvc       *service.DeviceService
+	auditSvc        *service.AuditService
+	accounts        *repository.AccountRepo
+	ledger          *repository.LedgerRepo
+	gemini          *service.GeminiService
+	sessions        sync.Map
+	validate        *validator.Validate
+	logger          *zap.Logger
 }
 
+const (
+	sessionLife = 12 * time.Hour
+	sessionIdle = 45 * time.Minute
+)
+
 type authSession struct {
-	UserID  int64
-	Role    string
-	Expires time.Time
+	UserID   int64
+	Role     string
+	Expires  time.Time
+	LastSeen time.Time
 }
 
 func NewHandler(
@@ -100,6 +106,9 @@ func (h *Handler) Routes() http.Handler {
 		r.Use(h.actorMiddleware)
 		// Auth
 		r.Post("/auth/login", h.login)
+		r.Post("/auth/logout", h.logout)
+		r.Get("/staff", h.listStaff)
+		r.Post("/staff", h.createStaff)
 		r.Post("/reports", h.sendReport)
 		r.Get("/units", h.listUnits)
 		r.Get("/audit", h.listAudit)
@@ -255,11 +264,14 @@ func (h *Handler) actorMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		session := raw.(authSession)
-		if time.Now().After(session.Expires) {
+		now := time.Now()
+		if now.After(session.Expires) || now.Sub(session.LastSeen) > sessionIdle {
 			h.sessions.Delete(token)
 			h.respondError(w, http.StatusUnauthorized, "нужен вход", "UNAUTHORIZED", nil)
 			return
 		}
+		session.LastSeen = now
+		h.sessions.Store(token, session)
 		if session.Role != "manager" && !sellerMay(r) {
 			h.respondError(w, http.StatusForbidden, "нет доступа", "FORBIDDEN", nil)
 			return
@@ -277,7 +289,7 @@ func (h *Handler) actorMiddleware(next http.Handler) http.Handler {
 		if net.ParseIP(ip) == nil {
 			ip = ""
 		}
-		ctx := actor.With(r.Context(), session.UserID, reason, ip, r.UserAgent())
+		ctx := actor.WithRole(r.Context(), session.UserID, session.Role, reason, ip, r.UserAgent())
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

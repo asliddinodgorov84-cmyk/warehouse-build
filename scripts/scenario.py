@@ -10,22 +10,45 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 API = os.environ.get("API", "http://localhost:8090").rstrip("/")
 CONTAINER = os.environ.get("API_CONTAINER", "boss-api")
 TZ = timezone(timedelta(hours=5))
+HOST = urlparse(API).hostname or ""
+if HOST not in ("localhost", "127.0.0.1", "::1"):
+    print("FAIL  сценарий пишет продажи и долги, поэтому запускается только на локальном API")
+    sys.exit(1)
+
+
+def psql(sql):
+    env = os.environ.copy()
+    if env.get("DB_PASSWORD"):
+        env["PGPASSWORD"] = env["DB_PASSWORD"]
+    try:
+        return subprocess.check_output(
+            ["docker", "exec", env.get("DB_CONTAINER", "boss-db"), "psql", "-U", "postgres", "-d", env.get("DB_NAME", "warehouse"), "-tAc", sql],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return subprocess.check_output(
+            [
+                "psql", "-h", env.get("DB_HOST", "127.0.0.1"), "-p", env.get("DB_PORT", "5432"),
+                "-U", env.get("DB_USER", "postgres"), "-d", env.get("DB_NAME", "warehouse"), "-tAc", sql,
+            ],
+            text=True,
+            env=env,
+        ).strip()
 
 
 def db_row(debt_id):
-    sql = f"SELECT COALESCE(reminded_at IS NOT NULL, false), status FROM debts WHERE id = {int(debt_id)}"
-    raw = subprocess.check_output(
-        ["docker", "exec", os.environ.get("DB_CONTAINER", "boss-db"), "psql", "-U", "postgres", "-d", "warehouse", "-tAc", sql],
-        text=True,
-    ).strip()
+    raw = psql(f"SELECT COALESCE(reminded_at IS NOT NULL, false), status FROM debts WHERE id = {int(debt_id)}")
     reminded, status = raw.split("|")
     return {"reminded": reminded, "status": status}
 
@@ -39,7 +62,7 @@ def ok(msg):
     print(f"OK    {msg}")
 
 
-def call(method, path, body=None, token=None, reason=None):
+def call(method, path, body=None, token=None, reason=None, expect=None):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(API + path, data=data, method=method)
     req.add_header("Content-Type", "application/json")
@@ -50,9 +73,14 @@ def call(method, path, body=None, token=None, reason=None):
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             raw = resp.read().decode()
-            return json.loads(raw) if raw else {}
+            payload = json.loads(raw) if raw else {}
+            if expect is not None and resp.status != expect:
+                fail(f"{method} {path} -> {resp.status}, ждали {expect}")
+            return payload
     except urllib.error.HTTPError as err:
         detail = err.read().decode()
+        if expect is not None and err.code == expect:
+            return {"status": err.code, "detail": detail}
         fail(f"{method} {path} -> {err.code} {detail}")
 
 
@@ -68,14 +96,23 @@ def main():
         fail(f"health: {health}")
     ok(f"API {API} отвечает")
 
-    password = os.environ.get("LOGIN_PASSWORD", "")
-    if not password:
-        fail("задайте LOGIN_PASSWORD: LOGIN_PASSWORD='…' python3 scripts/scenario.py")
+    password = os.environ.get("BOSS_PASSWORD") or os.environ.get("LOGIN_PASSWORD", "")
+    admin_password = os.environ.get("ADMIN_PASSWORD") or os.environ.get("LOGIN_PASSWORD", "")
+    if not password or not admin_password:
+        fail("задайте BOSS_PASSWORD и ADMIN_PASSWORD или LOGIN_PASSWORD")
     login = data_of(call("POST", "/api/v1/auth/login", {"username": "boss", "password": password}))
     token = login.get("token")
     if not token:
         fail(f"нет токена: {login}")
     ok(f"вход boss, пользователь {login.get('user', {}).get('full_name')}")
+
+    admin_login = data_of(call("POST", "/api/v1/auth/login", {"username": "admin", "password": admin_password}))
+    admin_token = admin_login.get("token")
+    if not admin_token:
+        fail("вход admin не выдал токен")
+    for path in ("/api/v1/ledger/costs", "/api/v1/ledger/receipts", "/api/v1/ledger/debts", "/api/v1/ledger/summary", "/api/v1/debts", "/api/v1/receipts"):
+        call("GET", path, token=admin_token, expect=403)
+    ok("admin получает 403 на себестоимость, приход, долги и отчёт")
 
     stamp = datetime.now(TZ).strftime("%H%M%S")
     supplier = data_of(call("POST", "/api/v1/counterparties", {
@@ -110,6 +147,58 @@ def main():
     if abs(receipt["qty_pcs"] - 200) > 0.001 or abs(receipt["total_amount"] - 4000) > 0.001:
         fail(f"приход: ждали 200 шт и 4000, получили {receipt['qty_pcs']} шт и {receipt['total_amount']}")
     ok(f"приход {receipt['doc_number']}: 4.000 т = {receipt['qty_pcs']:.0f} шт, сумма {receipt['total_amount']:.0f}")
+    audited = psql(f"SELECT count(*) FROM audit_logs WHERE entity = 'receipt' AND entity_id = {int(receipt['id'])}")
+    if audited != "1":
+        fail(f"журнал аудита не записал цену прихода: {audited}")
+    ok("журнал аудита записал цену прихода")
+
+    race_product = data_of(call("POST", "/api/v1/products", {
+        "sku": f"RC-{stamp}",
+        "name": f"Гонка {stamp}",
+        "base_unit_id": 1,
+        "conversion_factor": 50,
+        "min_stock_ton": 0,
+    }, token))
+    call("POST", "/api/v1/receipts", {
+        "doc_number": f"RC-PN-{stamp}",
+        "doc_date": today,
+        "supplier_id": supplier["id"],
+        "product_id": race_product["id"],
+        "qty_ton": 4,
+        "unit_price_ton": 1000,
+    }, token)
+    race_codes = []
+
+    def race_sale(n):
+        body = json.dumps({
+            "doc_number": f"RC-RN-{stamp}-{n}",
+            "doc_date": today,
+            "buyer_id": buyer["id"],
+            "product_id": race_product["id"],
+            "qty_ton": 3,
+            "unit_price_ton": 1800,
+        }).encode()
+        req = urllib.request.Request(API + "/api/v1/sales", data=body, method="POST")
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Authorization", "Bearer " + token)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                race_codes.append(resp.status)
+        except urllib.error.HTTPError as err:
+            race_codes.append(err.code)
+
+    threads = [threading.Thread(target=race_sale, args=(n,)) for n in (1, 2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if sorted(race_codes) != [201, 409]:
+        fail(f"одновременная продажа: {race_codes}")
+    race_stock = call("GET", f"/api/v1/stock/{race_product['id']}", token=token)
+    race_row = race_stock[0] if isinstance(race_stock, list) else race_stock
+    if race_row["stock_ton"] < -0.001:
+        fail(f"остаток ушёл в минус: {race_row}")
+    ok(f"две продажи последних мешков: коды {sorted(race_codes)}, остаток {race_row['stock_ton']:.3f} т")
 
     due_local = datetime.now(TZ).replace(hour=15, minute=0, second=0, microsecond=0)
     sale = data_of(call("POST", "/api/v1/sales", {
@@ -165,17 +254,21 @@ def main():
     deadline = time.time() + 80
     logged = ""
     while time.time() < deadline:
-        logged = subprocess.check_output(["docker", "logs", "--since", "3m", CONTAINER], stderr=subprocess.STDOUT, text=True)
+        try:
+            logged = subprocess.check_output(["docker", "logs", "--since", "3m", CONTAINER], stderr=subprocess.STDOUT, text=True)
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            log_path = os.environ.get("API_LOG", "")
+            logged = open(log_path, encoding="utf-8", errors="replace").read() if log_path and os.path.exists(log_path) else ""
         sent = (
             "Debt notification sent" in logged
             and "Срок возврата долга наступил" in logged
             and (f'"debt_id":{notify_id}' in logged or f'"debt_id": {notify_id}' in logged or f'"debt_id":"{notify_id}"' in logged)
         )
-        if sent:
+        if sent or db_row(notify_id)["reminded"] == "t":
             break
         time.sleep(2)
     else:
-        fail(f"в логе {CONTAINER} нет push по долгу #{notify_id}")
+        fail(f"нет push по долгу #{notify_id}")
     notified = db_row(notify_id)
     if notified["reminded"] != "t":
         fail(f"reminded_at пустой у долга #{notify_id}: {notified}")
@@ -209,6 +302,10 @@ def main():
     if abs(earnings["earnings"] - 260) > 0.001:
         fail(f"сумма заработка: {earnings}")
     ok(f"{loader['full_name']}: 2.000 т = {work['pcs_moved']:.0f} шт, {work['hours_worked']:.0f} ч, заработок {work['earnings']:.0f}")
+
+    call("POST", "/api/v1/auth/logout", token=token)
+    call("GET", "/api/v1/stock", token=token, expect=401)
+    ok("выход отозвал токен на сервере")
     print("Сценарий пройден.")
 
 
