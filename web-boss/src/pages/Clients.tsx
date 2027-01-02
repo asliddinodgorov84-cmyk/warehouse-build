@@ -4,6 +4,7 @@ import { Empty, PageProps, useRemote } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
 import { bags, dateTime, money, shownBrand, shownDay, tons } from './format';
+import { downloadCsv, downloadExcel } from '../exportTable';
 
 function ClientCard({ token, id, onBack }: { token: string; id: number; onBack: () => void }) {
   const { t } = usePrefs();
@@ -102,6 +103,10 @@ export function Clients({ token }: PageProps) {
       <div className="panel-head">
         <div className="page-head"><h1>{t('clientsTitle')}</h1></div>
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('search')} aria-label={t('search')} style={{ maxWidth: 280 }} />
+        <div className="export-actions">
+          <button type="button" className="btn soft sm" onClick={() => downloadCsv('klienty.csv', [t('buyer'), t('phone'), t('totalBought'), t('totalDebt')], clients.map((row) => [row.name, row.phone, row.bought_money, row.debt_remain]))}>{t('exportCsv')}</button>
+          <button type="button" className="btn soft sm" onClick={() => downloadExcel('klienty.xls', [t('buyer'), t('phone'), t('totalBought'), t('totalDebt')], clients.map((row) => [row.name, row.phone, row.bought_money, row.debt_remain]))}>{t('exportExcel')}</button>
+        </div>
       </div>
       <section className="panel">
         {!loading && clients.length === 0 && <Empty text={t('noClients')} />}

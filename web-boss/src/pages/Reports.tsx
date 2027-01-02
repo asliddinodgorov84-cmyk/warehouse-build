@@ -6,6 +6,7 @@ import { useCountUp } from '../motion';
 import { usePrefs } from '../prefs';
 import { isScenarioRow } from '../scenarioFilter';
 import { bags, localDay, money, shownBrand, shownDay, tons } from './format';
+import { downloadCsv, downloadExcel } from '../exportTable';
 
 type Period = 'day' | 'month';
 
@@ -73,6 +74,10 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
           {period === 'day'
             ? <input type="date" value={day} onChange={(event) => setDay(event.target.value || localDay())} style={{ width: 170, minHeight: 40 }} />
             : <input type="month" value={month} onChange={(event) => setMonth(event.target.value || localDay().slice(0, 7))} style={{ width: 170, minHeight: 40 }} />}
+          <div className="export-actions">
+            <button type="button" className="btn soft sm" onClick={() => downloadCsv(`otchet-${from}-${to}.csv`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportCsv')}</button>
+            <button type="button" className="btn soft sm" onClick={() => downloadExcel(`otchet-${from}-${to}.xls`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportExcel')}</button>
+          </div>
         </div>
       </div>
 

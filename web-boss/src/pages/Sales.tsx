@@ -4,6 +4,7 @@ import { Empty, errorText, Field, PageProps, Seg } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { bags, bagsPerTon, inDays, localDay, localInput, money, partyIndex, productIndex, shownBrand, shownDay, tons } from './format';
 import { BrandSelect, QtyField, toTons, Unit } from './shared';
+import { Receipt } from '../components/Receipt';
 
 export function lastPriceTon(sales: Record<string, any>[], productId: number) {
   const row = sales.find((sale) => Number(sale.product_id) === productId && sale.status !== 'cancelled');
@@ -24,6 +25,7 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState<{ buyer: string; product: string; qty: string; total: string; doc: string } | null>(null);
   const products = productIndex(desk);
   const buyers = partyIndex(desk.buyers);
   const product = products.get(Number(productId));
@@ -55,7 +57,7 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
     setError('');
     try {
       const buyerId = await findOrCreateParty(token, desk.buyers, buyer, phone, 'buyer');
-      await createSale(token, {
+      const sale = await createSale(token, {
         buyerId,
         productId: Number(productId),
         qtyTon,
@@ -64,6 +66,13 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
         dueAt: pay === 'credit' ? new Date(due).toISOString() : undefined,
         notes,
         date,
+      });
+      setReceipt({
+        buyer: buyer.trim(),
+        product: shownBrand(product.name),
+        qty: `${bags(qtyTon * perTon)} ${t('bags')}`,
+        total: `${money(sale?.total_amount ?? qtyTon * priceTon)} ${t('sum')}`,
+        doc: String(sale?.doc_number || ''),
       });
       setQty('');
       setNotes('');
@@ -81,6 +90,13 @@ export function Sales({ desk, token, onChanged, toast }: PageProps) {
   return (
     <div className="page">
       <div className="page-head"><h1>{t('navSales')}</h1></div>
+      {receipt && <Receipt title={t('receiptSale')} onClose={() => setReceipt(null)} lines={[
+        { label: t('buyer'), value: receipt.buyer },
+        { label: t('brandCol'), value: receipt.product },
+        { label: t('qty'), value: receipt.qty },
+        { label: t('total'), value: receipt.total },
+        { label: '№', value: receipt.doc },
+      ]} />}
       <div className="grid-form">
         <section className="panel form-panel">
           <h2>{t('newSale')}</h2>

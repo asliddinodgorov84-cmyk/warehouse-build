@@ -1276,6 +1276,20 @@ button.primary:hover,
 .login-top .toggles .seg button { min-width: 44px; min-height: 0; height: 100%; }
 .login-top .icon-btn { width: 44px; height: 44px; }
 .login-forgot { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+.export-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.receipt-layer { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: var(--scrim); padding: 16px; }
+.receipt-sheet { width: min(360px, 100%); background: var(--field); color: var(--text); border-radius: 16px; padding: 20px; display: grid; gap: 12px; }
+.receipt-sheet dl { margin: 0; display: grid; gap: 8px; }
+.receipt-sheet dl div { display: flex; justify-content: space-between; gap: 12px; }
+.receipt-sheet dt { color: var(--muted); }
+.receipt-sheet dd { margin: 0; font-weight: 650; text-align: right; }
+.receipt-actions { display: flex; gap: 8px; }
+@media print {
+  body * { visibility: hidden; }
+  .receipt-sheet, .receipt-sheet * { visibility: visible; }
+  .receipt-layer { position: static; background: none; padding: 0; }
+  .receipt-actions { display: none; }
+}
 .login-sheet .field > label { font-size: 13px; color: var(--muted); font-weight: 500; }
 .login-top .install-btn { min-height: 44px; }
 

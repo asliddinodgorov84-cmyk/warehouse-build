@@ -20,6 +20,7 @@ func TestSellerCannotReadCostsDebtsOrReports(t *testing.T) {
 		{http.MethodGet, "/api/v1/sales/boss-view"},
 		{http.MethodPut, "/api/v1/ledger/debts/1/due"},
 		{http.MethodGet, "/api/v1/staff"},
+		{http.MethodGet, "/api/v1/ledger/audit-logs"},
 	}
 	for _, item := range blocked {
 		req := httptest.NewRequest(item.method, item.path, nil)

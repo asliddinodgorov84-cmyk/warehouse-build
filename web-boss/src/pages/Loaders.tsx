@@ -2,6 +2,7 @@ import { Desk, Row } from '../api';
 import { Empty } from '../components/ui';
 import { usePrefs } from '../prefs';
 import { bags, money, shownHours, tons } from './format';
+import { downloadCsv, downloadExcel } from '../exportTable';
 
 export function Loaders({ desk }: { desk: Desk }) {
   const { t } = usePrefs();
@@ -10,7 +11,13 @@ export function Loaders({ desk }: { desk: Desk }) {
     : desk.loaders.map((row) => ({ ...row, total_tons: 0, total_hours: 0, total_earnings: 0 }));
   return (
     <div className="page">
-      <div className="page-head"><h1>{t('loadersTitle')}</h1></div>
+      <div className="page-head">
+        <h1>{t('loadersTitle')}</h1>
+        <div className="export-actions">
+          <button type="button" className="btn soft sm" onClick={() => downloadCsv('gruzchiki.csv', [t('personName'), t('tonsLong'), t('hours'), t('earned')], rows.map((row) => [row.full_name || row.loader_name || row.name, row.total_tons, row.total_hours, row.total_earnings]))}>{t('exportCsv')}</button>
+          <button type="button" className="btn soft sm" onClick={() => downloadExcel('gruzchiki.xls', [t('personName'), t('tonsLong'), t('hours'), t('earned')], rows.map((row) => [row.full_name || row.loader_name || row.name, row.total_tons, row.total_hours, row.total_earnings]))}>{t('exportExcel')}</button>
+        </div>
+      </div>
       <section className="panel">
         <h2>{t('loadersMonth')}</h2>
         {rows.length === 0 ? <Empty text={t('noLoaders')} /> : (

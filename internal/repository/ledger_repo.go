@@ -239,6 +239,17 @@ func (r *LedgerRepo) DebtDue(ctx context.Context, debtID int64) (string, error) 
 	return due, err
 }
 
+func (r *LedgerRepo) ListAuditLogs(ctx context.Context, limit int) ([]Row, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	return r.query(ctx, `
+		SELECT id, user_role, action, entity, entity_id, old_value, new_value, created_at
+		FROM audit_logs
+		ORDER BY created_at DESC, id DESC
+		LIMIT $1`, limit)
+}
+
 func (r *LedgerRepo) WriteAudit(ctx context.Context, role, action, entity string, entityID int64, oldValue, newValue any) error {
 	oldJSON, err := json.Marshal(oldValue)
 	if err != nil {

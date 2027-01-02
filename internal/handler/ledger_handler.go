@@ -29,6 +29,7 @@ func (h *Handler) ledgerRoutes(r chi.Router) {
 		r.Get("/summary", h.ledgerSummary)
 		r.Get("/clients", h.ledgerClients)
 		r.Get("/clients/{id}", h.ledgerClientCard)
+		r.Get("/audit-logs", h.listAuditLogs)
 	})
 	r.Get("/alerts", h.listAlerts)
 	r.Post("/alerts/{id}/seen", h.seeAlert)
@@ -240,6 +241,15 @@ func (h *Handler) updateDebtDue(w http.ResponseWriter, r *http.Request) {
 	}
 	h.audit(r, "debt_due", "debt", id, map[string]any{"due_at": oldDue}, map[string]any{"due_at": due.Format(time.RFC3339)})
 	h.respondSuccess(w, http.StatusOK, "due date updated", nil)
+}
+
+func (h *Handler) listAuditLogs(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.ledger.ListAuditLogs(r.Context(), queryLimit(r, 50))
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
+	h.respondSuccess(w, http.StatusOK, "ok", rows)
 }
 
 func (h *Handler) ledgerSummary(w http.ResponseWriter, r *http.Request) {

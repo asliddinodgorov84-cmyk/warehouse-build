@@ -4,6 +4,8 @@ import { Empty, errorText, Field, PageProps, Seg, Sheet, useRemote } from '../co
 import { usePrefs } from '../prefs';
 import { withoutScenario } from '../scenarioFilter';
 import { dateTime, localInput, money, shownBrand } from './format';
+import { downloadCsv, downloadExcel } from '../exportTable';
+import { Receipt } from '../components/Receipt';
 
 type Method = 'cash' | 'card' | 'transfer';
 
@@ -28,6 +30,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
   const [due, setDue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState<{ buyer: string; amount: string; method: string } | null>(null);
   const debts = withoutScenario(raw);
   const total = debts.reduce((sum, row) => sum + Number(row.remain_money || 0), 0);
   const late = debts.filter((row) => row.is_overdue);
@@ -67,6 +70,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
         payment_method: method,
         notes: comment,
       }, comment.trim().length >= 3 ? comment.trim() : t('payDefaultReason'));
+      setReceipt({ buyer: String(paying.buyer_name), amount: `${money(Math.min(value, Number(paying.remain_money)))} ${t('sum')}`, method });
       setPaying(null);
       toast(t('saved'));
       await Promise.all([reload(), onChanged()]);
@@ -99,7 +103,16 @@ export function Debts({ token, onChanged, toast }: PageProps) {
       <div className="page-head">
         <h1>{t('debtsTitle')}</h1>
         <p className="muted">{money(total)} {t('sum')} · {t('debtsHint', { n: debts.length, late: late.length })}</p>
+        <div className="export-actions">
+          <button type="button" className="btn soft sm" onClick={() => downloadCsv('dolgi.csv', [t('buyer'), t('total'), t('promised')], debts.map((row) => [row.buyer_name, row.remain_money, row.due_at]))}>{t('exportCsv')}</button>
+          <button type="button" className="btn soft sm" onClick={() => downloadExcel('dolgi.xls', [t('buyer'), t('total'), t('promised')], debts.map((row) => [row.buyer_name, row.remain_money, row.due_at]))}>{t('exportExcel')}</button>
+        </div>
       </div>
+      {receipt && <Receipt title={t('receiptPay')} onClose={() => setReceipt(null)} lines={[
+        { label: t('buyer'), value: receipt.buyer },
+        { label: t('total'), value: receipt.amount },
+        { label: t('payment'), value: receipt.method },
+      ]} />}
 
       <section className="panel">
         <h2>{t('whoOwes')}</h2>
