@@ -598,6 +598,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
           productId: draft.productId,
           qtyTon,
           priceTon: draft.priceBag > 0 ? Math.round(draft.priceBag * perTon * 100) / 100 : undefined,
+          salePriceBag: Number(product.sale_price_bag) > 0 ? Number(product.sale_price_bag) : undefined,
           notes: 'Ёрдамчи',
           date: localDay(),
         });

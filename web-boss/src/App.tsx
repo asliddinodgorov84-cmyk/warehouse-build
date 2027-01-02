@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
-import { BossUser, Desk, clearSession, isBoss, loadDesk, loadSession, login, logout, saveSession } from './api';
+import { BossUser, Desk, clearSession, isBoss, loadDesk, loadSession, loadSettings, login, logout, saveSession } from './api';
 import { Overview } from './pages/Overview';
 import { Stock } from './pages/Stock';
 import { Receipts } from './pages/Receipts';
@@ -10,6 +10,8 @@ import { WriteOffs } from './pages/WriteOffs';
 import { Inventory } from './pages/Inventory';
 import { Clients } from './pages/Clients';
 import { Loaders } from './pages/Loaders';
+import { History } from './pages/History';
+import { Journal } from './pages/Journal';
 import { Assistant } from './components/Assistant';
 import { Bell } from './components/Bell';
 import { ErrorCatch } from './components/ErrorCatch';
@@ -25,7 +27,7 @@ import type { Key } from './i18n';
 import { shownError, tajikAccount } from './tajik';
 import { syncPushLang } from './pushLang';
 
-type Page = 'overview' | 'stock' | 'receipts' | 'sales' | 'debts' | 'reports' | 'writeoffs' | 'inventory' | 'clients' | 'loaders';
+type Page = 'overview' | 'stock' | 'receipts' | 'sales' | 'debts' | 'reports' | 'writeoffs' | 'inventory' | 'clients' | 'loaders' | 'history' | 'journal';
 
 function readHashRoute(): { page?: Page; day?: string } {
   const raw = window.location.hash.replace(/^#\/?/, '');
@@ -38,16 +40,18 @@ function readHashRoute(): { page?: Page; day?: string } {
 }
 
 const pages: { id: Page; title: Key; boss: boolean; render: (props: PageProps & { name: string; reportDay?: string }) => ReactNode }[] = [
-  { id: 'overview', title: 'navOverview', boss: true, render: (p) => <Overview desk={p.desk} name={p.name} /> },
+  { id: 'overview', title: 'navOverview', boss: true, render: (p) => <Overview desk={p.desk} name={p.name} token={p.token} /> },
   { id: 'stock', title: 'navStock', boss: false, render: (p) => <Stock {...p} /> },
-  { id: 'receipts', title: 'navReceipts', boss: true, render: (p) => <Receipts {...p} /> },
+  { id: 'receipts', title: 'navReceipts', boss: false, render: (p) => <Receipts {...p} /> },
   { id: 'sales', title: 'navSales', boss: false, render: (p) => <Sales {...p} /> },
   { id: 'debts', title: 'navDebts', boss: true, render: (p) => <Debts {...p} /> },
   { id: 'reports', title: 'navReports', boss: true, render: (p) => <Reports {...p} reportDay={p.reportDay} /> },
   { id: 'writeoffs', title: 'navWriteoffs', boss: true, render: (p) => <WriteOffs {...p} /> },
   { id: 'inventory', title: 'navInventory', boss: true, render: (p) => <Inventory {...p} /> },
   { id: 'clients', title: 'navClients', boss: true, render: (p) => <Clients {...p} /> },
-  { id: 'loaders', title: 'navLoaders', boss: true, render: (p) => <Loaders desk={p.desk} /> },
+  { id: 'loaders', title: 'navLoaders', boss: true, render: (p) => <Loaders desk={p.desk} token={p.token} /> },
+  { id: 'history', title: 'navHistory', boss: false, render: (p) => <History {...p} /> },
+  { id: 'journal', title: 'navJournal', boss: true, render: (p) => <Journal {...p} /> },
 ];
 
 function TopBar({ children }: { children: ReactNode }) {
@@ -102,6 +106,15 @@ export default function App() {
   }, [signedIn]);
 
   useEffect(() => {
+    if (!token || !boss || !desk) return;
+    let alive = true;
+    loadSettings(token).then((settings) => {
+      if (alive && !settings.loader_rate_per_bag) setSettingsOpen(true);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [token, boss, desk]);
+
+  useEffect(() => {
     if (signedIn) return;
     let alive = true;
     const slow = window.setTimeout(() => {
@@ -122,7 +135,7 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const route = readHashRoute();
-      if (route.page && (boss || route.page === 'sales' || route.page === 'stock')) setPage(route.page);
+      if (route.page && (boss || route.page === 'sales' || route.page === 'stock' || route.page === 'receipts' || route.page === 'history')) setPage(route.page);
       if (route.day) {
         setReportDay(route.day);
         if (boss) setPage('reports');

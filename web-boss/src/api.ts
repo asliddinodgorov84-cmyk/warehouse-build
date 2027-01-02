@@ -172,6 +172,8 @@ export type SaleDraft = {
   dueAt?: string;
   notes?: string;
   date?: string;
+  loaderName?: string;
+  loaderBags?: number;
 };
 
 export function createSale(token: string, draft: SaleDraft) {
@@ -185,6 +187,8 @@ export function createSale(token: string, draft: SaleDraft) {
     notes: draft.notes || '',
     create_debt: draft.credit,
     debt_due_at: draft.credit ? draft.dueAt : undefined,
+    loader_name: draft.loaderName || '',
+    loader_bags: draft.loaderBags,
   });
 }
 
@@ -193,6 +197,7 @@ export type ReceiptDraft = {
   productId: number;
   qtyTon: number;
   priceTon?: number;
+  salePriceBag?: number;
   notes?: string;
   date?: string;
 };
@@ -205,6 +210,7 @@ export function createReceipt(token: string, draft: ReceiptDraft) {
     product_id: draft.productId,
     qty_ton: draft.qtyTon,
     unit_price_ton: draft.priceTon && draft.priceTon > 0 ? draft.priceTon : undefined,
+    sale_price_bag: draft.salePriceBag,
     notes: draft.notes || '',
   });
 }
@@ -218,14 +224,14 @@ export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
   const bossOnly = (path: string) => (boss ? request(path, token).catch(() => []) : none);
   const [stock, receipts, sales, overdue, soon, loaders, productivity, buyersRaw, suppliersRaw, productsRaw, bossRaw, debtNoticesRaw, openRaw, partialRaw, lateRaw, alertsRaw, noticesRaw, costsRaw] = await Promise.all([
     request('/stock', token),
-    bossOnly('/receipts?page=1&page_size=100'),
-    request('/sales?page=1&page_size=100', token),
+    request('/receipts?page=1&page_size=200', token).catch(() => []),
+    request('/sales?page=1&page_size=200', token),
     bossOnly('/debts/overdue?limit=100'),
     bossOnly('/debts/due-soon?within_hours=168&limit=100'),
-    bossOnly('/loaders?active_only=true'),
+    request('/loaders?active_only=true', token).catch(() => []),
     bossOnly(`/productivity?from_date=${from}&to_date=${to}`),
     request('/counterparties/buyers', token).catch(() => []),
-    bossOnly('/counterparties/suppliers'),
+    request('/counterparties/suppliers', token).catch(() => []),
     request('/products?page=1&page_size=100', token).catch(() => []),
     boss ? request('/sales/boss-view', token).catch(() => null) : Promise.resolve(null),
     bossOnly('/debts/notices'),
@@ -270,16 +276,17 @@ export async function loadDesk(token: string, boss: boolean): Promise<Desk> {
   };
 }
 
-export type AppSettings = { daily_report_time: string; daily_report_tz: string };
+export type AppSettings = { daily_report_time: string; daily_report_tz: string; loader_rate_per_bag: string };
 
 export async function loadSettings(token: string): Promise<AppSettings> {
   const data = await get(token, '/settings') as AppSettings;
   return {
     daily_report_time: data.daily_report_time || '20:00',
     daily_report_tz: data.daily_report_tz || 'Asia/Dushanbe',
+    loader_rate_per_bag: data.loader_rate_per_bag || '',
   };
 }
 
-export function saveSettings(token: string, dailyReportTime: string) {
-  return send(token, 'PUT', '/settings', { daily_report_time: dailyReportTime });
+export function saveSettings(token: string, dailyReportTime: string, loaderRate = '') {
+  return send(token, 'PUT', '/settings', { daily_report_time: dailyReportTime, loader_rate_per_bag: loaderRate }, 'ставка или время отчёта');
 }

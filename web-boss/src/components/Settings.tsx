@@ -39,6 +39,7 @@ export function Settings({ token, open, onClose, toast }: {
   const { t } = usePrefs();
   const [time, setTime] = useState('20:00');
   const [tz, setTz] = useState('Asia/Dushanbe');
+  const [rate, setRate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [staffUser, setStaffUser] = useState('');
@@ -62,6 +63,7 @@ export function Settings({ token, open, onClose, toast }: {
         if (!alive) return;
         setTime(settings.daily_report_time);
         setTz(settings.daily_report_tz);
+        setRate(settings.loader_rate_per_bag);
         setError('');
         const rows = await get(token, '/ledger/audit-logs?limit=12');
         if (alive && Array.isArray(rows)) setAudit(rows);
@@ -79,7 +81,7 @@ export function Settings({ token, open, onClose, toast }: {
     setBusy(true);
     setError('');
     try {
-      await saveSettings(token, time);
+      await saveSettings(token, time, rate);
       toast(t('settingsSaved'));
       onClose();
     } catch (err) {
@@ -99,6 +101,11 @@ export function Settings({ token, open, onClose, toast }: {
           <input type="time" value={time} onChange={(event) => setTime(event.target.value || '20:00')} required />
         </label>
         <p className="muted">{t('settingsDailyTz', { tz })}</p>
+        <label className="field">
+          <span>{t('loaderRate')}</span>
+          <input type="number" min="1" step="100" value={rate} onChange={(event) => setRate(event.target.value)} placeholder={t('loaderRateAsk')} />
+        </label>
+        {!rate && <p className="muted">{t('loaderRateHint')}</p>}
         {error && <p className="err">{error}</p>}
         <button className="btn" disabled={busy}>{busy ? <i className="btn-spin" /> : t('save')}</button>
       </form>
@@ -216,7 +223,7 @@ export function Settings({ token, open, onClose, toast }: {
                     setBusy(false);
                   }
                 }}>{brand.is_active ? t('brandHide') : t('brandShow')}</button>
-                <button type="button" className="btn ghost" disabled={busy} onClick={async () => {
+                {!brand.has_history && <button type="button" className="btn ghost" disabled={busy} onClick={async () => {
                   const reason = window.prompt(t('reasonPrompt')) || '';
                   if (reason.trim().length < 3) return;
                   setBusy(true);
@@ -231,7 +238,7 @@ export function Settings({ token, open, onClose, toast }: {
                   } finally {
                     setBusy(false);
                   }
-                }}>{t('brandRemove')}</button>
+                }}>{t('brandDelete')}</button>}
               </form>
             </li>
           ))}

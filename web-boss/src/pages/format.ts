@@ -14,6 +14,7 @@ function uiLang() {
 }
 
 const tgMonths = ['январ', 'феврал', 'март', 'апрел', 'май', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+const uzMonths = ['январ', 'феврал', 'март', 'апрел', 'май', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
 
 export function dayKey(value: string) {
   return String(value || '').slice(0, 10);
@@ -58,10 +59,11 @@ export function shownHours(value: unknown) {
 /** A calendar day on screen. Tajik: «31 декабр». Logic still uses the ISO day. */
 export function shownDay(value: unknown) {
   const raw = String(value || '').slice(0, 10);
-  if (!tajikUi()) return raw || String(value || '');
+  const lang = uiLang();
+  if (lang !== 'tg' && lang !== 'uz') return raw || String(value || '');
   const date = new Date(`${raw}T12:00:00`);
   if (Number.isNaN(date.getTime())) return String(value || '');
-  return `${date.getDate()} ${tgMonths[date.getMonth()]}`;
+  return `${date.getDate()} ${(lang === 'tg' ? tgMonths : uzMonths)[date.getMonth()]}`;
 }
 
 /** Warehouse brand on screen. A translated name wins; otherwise Tajik rewrites «Цемент» to «Сементи». */

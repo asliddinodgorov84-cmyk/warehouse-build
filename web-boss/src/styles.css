@@ -879,7 +879,8 @@ tr.low td:first-child { font-weight: 700; }
   .bars { gap: 4px; }
   .bar .where, .bar .what, .bar .sum { display: none; }
   .axis, .bar .track { height: 140px; }
-  .dock { left: 12px; right: 84px; bottom: calc(14px + var(--safe-bottom)); max-width: none; transform: none; animation-name: dock-in-narrow; }
+  .dock { left: 8px; right: 64px; bottom: calc(14px + var(--safe-bottom)); max-width: none; transform: none; animation-name: dock-in-narrow; }
+  .dock button { padding: 0 8px; font-size: 12px; }
   .app { padding-bottom: calc(168px + var(--safe-bottom)); }
   .sheet { border-bottom: 0; }
   .assist { right: 10px; left: 10px; width: auto; bottom: calc(88px + var(--safe-bottom)); }

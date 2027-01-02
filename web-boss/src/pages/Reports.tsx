@@ -49,6 +49,7 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
   const revenue = total('revenue');
   const cost = total('cost');
   const profit = total('profit');
+  const loaderPay = total('loader_pay');
   const soldBags = brands.reduce((sum, row) => sum + Number(row.qty_ton || 0) * Number(row.conversion_factor || 20), 0);
   const writeoffBags = brands.reduce((sum, row) => sum + Number(row.writeoff_ton || 0) * Number(row.conversion_factor || 20), 0);
   const sold = brands.filter((row) => Number(row.sales_count) > 0);
@@ -76,14 +77,15 @@ export function Reports({ token, reportDay }: PageProps & { reportDay?: string }
             : <input type="month" value={month} onChange={(event) => setMonth(event.target.value || localDay().slice(0, 7))} style={{ width: 170, minHeight: 40 }} />}
           <div className="export-actions">
             <button type="button" className="btn soft sm" onClick={() => downloadCsv(`otchet-${from}-${to}.csv`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name, row), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportCsv')}</button>
-            <button type="button" className="btn soft sm" onClick={() => downloadExcel(`otchet-${from}-${to}.xls`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('profit')], sold.map((row) => [shownBrand(row.product_name, row), row.qty_ton, row.revenue, row.cost, row.profit]))}>{t('exportExcel')}</button>
+            <button type="button" className="btn soft sm" onClick={() => downloadExcel(`otchet-${from}-${to}.xls`, [t('brandCol'), t('soldQty'), t('revenue'), t('cost'), t('loaderPay'), t('profit')], sold.map((row) => [shownBrand(row.product_name, row), row.qty_ton, row.revenue, row.cost, row.loader_pay, row.profit]))}>{t('exportExcel')}</button>
           </div>
         </div>
       </div>
 
       <section className="cards" key={`${from}-${to}`}>
         <Figure label={t('revenue')} value={revenue} delay={0} format={(n) => `${money(n)} ${t('sum')}`} hint={`${t('paidPart')}: ${money(total('paid'))}${lang === 'tg' ? ` ${t('sum')}` : ''} · ${t('creditPart')}: ${money(total('credit'))}${lang === 'tg' ? ` ${t('sum')}` : ''}`} />
-        <Figure label={t('profit')} value={profit} delay={120} format={(n) => `${money(n)} ${t('sum')}`} hint={`${t('cost')}: ${money(cost)} ${t('sum')}`} />
+        <Figure label={t('profit')} value={profit} delay={120} format={(n) => `${money(n)} ${t('sum')}`} hint={`${t('cost')}: ${money(cost)} ${t('sum')} · ${t('loaderPay')}: ${money(loaderPay)} ${t('sum')}`} />
+        <Figure label={period === 'day' ? t('loaderPaidDay') : t('loaderPaidPeriod')} value={loaderPay} delay={180} format={(n) => `${money(n)} ${t('sum')}`} />
         <Figure label={t('soldQty')} value={soldBags} delay={240} format={(n) => `${bags(Math.round(n))} ${t('bags')}`} hint={`${tons(total('qty_ton'))} ${t('tons')} · ${t('salesCount')}: ${total('sales_count')}`} />
         <Figure label={t('writtenOff')} value={writeoffBags} delay={360} format={(n) => `${bags(Math.round(n))} ${t('bags')}`} />
       </section>

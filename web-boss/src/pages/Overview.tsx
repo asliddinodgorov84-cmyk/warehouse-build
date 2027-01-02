@@ -1,9 +1,10 @@
-import { CSSProperties } from 'react';
-import { Desk } from '../api';
+import { CSSProperties, useEffect, useState } from 'react';
+import { Desk, get } from '../api';
 import { BarPoint, Bars } from '../components/Bars';
 import { useCountUp } from '../motion';
 import { usePrefs } from '../prefs';
 import { bags, bagsPerTon, dayKey, lastDays, localDay, money, partyIndex, productIndex, shownBrand, shownDay, sum } from './format';
+import { isScenarioRow } from '../scenarioFilter';
 
 function Metric({ label, value, hint, delayMs, format }: {
   label: string;
@@ -27,9 +28,26 @@ export function debtLeft(row: Record<string, any>) {
   return Number(row.amount_money || 0);
 }
 
-export function Overview({ desk, name }: { desk: Desk; name: string }) {
+export function Overview({ desk, name, token }: { desk: Desk; name: string; token: string }) {
   const { t } = usePrefs();
   const today = localDay();
+  const [period, setPeriod] = useState<'day' | 'month'>('day');
+  const [summary, setSummary] = useState<Record<string, any> | null>(null);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const from = period === 'day' ? today : monthStart;
+  useEffect(() => {
+    let alive = true;
+    get(token, `/ledger/summary?from=${from}&to=${today}`).then((data) => {
+      if (alive) setSummary(data);
+    }).catch(() => {
+      if (alive) setSummary(null);
+    });
+    return () => { alive = false; };
+  }, [token, from, today, desk.sales.length]);
+  const brandRows = (Array.isArray(summary?.brands) ? summary.brands as Record<string, any>[] : []).filter((row) => !isScenarioRow(row));
+  const periodCash = brandRows.reduce((total, row) => total + Number(row.paid || 0), 0);
+  const periodLoader = brandRows.reduce((total, row) => total + Number(row.loader_pay || 0), 0);
+  const periodProfit = brandRows.reduce((total, row) => total + Number(row.profit || 0), 0);
   const products = productIndex(desk);
   const buyers = partyIndex(desk.buyers);
   const perTon = (productId: unknown) => bagsPerTon(products.get(Number(productId)));
@@ -50,6 +68,10 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
     <div className="board">
       <p className="board-hello">{t('hello', { name })}</p>
       <p className="board-date muted">{t('today')} · {shownDay(today)}</p>
+      <div className="form-row">
+        <button type="button" className={period === 'day' ? 'btn sm' : 'btn soft sm'} onClick={() => setPeriod('day')}>{t('periodDay')}</button>
+        <button type="button" className={period === 'month' ? 'btn sm' : 'btn soft sm'} onClick={() => setPeriod('month')}>{t('periodMonth')}</button>
+      </div>
 
       {alerts.map((row) => {
         const factor = Number(row.conversion_factor || 20);
@@ -67,9 +89,16 @@ export function Overview({ desk, name }: { desk: Desk; name: string }) {
       <section className="cards metric-row">
         <Metric
           label={t('cashToday')}
-          value={sum(paid, 'total_amount')}
+          value={summary ? periodCash : sum(paid, 'total_amount')}
           hint={paid.length ? t('cashHint', { n: paid.length }) : t('cashNone')}
           delayMs={450}
+          format={(n) => `${money(n)} ${t('sum')}`}
+        />
+        <Metric
+          label={period === 'day' ? t('loaderPaidDay') : t('loaderPaidPeriod')}
+          value={periodLoader}
+          hint={`${t('profit')}: ${money(periodProfit)} ${t('sum')}`}
+          delayMs={520}
           format={(n) => `${money(n)} ${t('sum')}`}
         />
         <Metric
