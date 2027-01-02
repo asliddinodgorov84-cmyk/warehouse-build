@@ -50,7 +50,7 @@ export const tajikPhrases = {
   reportHead: 'Ҳисоботи {period}:\nДаромад: {revenue} сум, аз он пардохт шудааст {paid} сум, насия мондааст {credit} сум.\nФурӯхта шуд: {bags} халта, {tons} тонна, ҳамагӣ {n} фурӯш.\nФоида: {profit} сум.',
   reportBrand: '{name}: {bags} халта, даромад {revenue} сум, фоида {profit} сум',
   reportNoCost: 'Нархи хариди ин маркаҳо маълум нест: {names}. Аз ин рӯ фоидаи онҳо ҳисоб нашудааст.',
-  reportWriteoff: 'Соқит карда шуд: {bags} халта семент.',
+  reportWriteoff: 'Аз ҳисоб бароварда шуд: {bags} халта семент.',
   reportNone: 'Ҳисоботи {period}: чизе фурӯхта нашудааст.',
   receiptsHead: 'Воридоти охирин:',
   receiptLine: '{date}: {name}, {bags} халта, таъминкунанда {supplier}, нархи як халта {price} сум',

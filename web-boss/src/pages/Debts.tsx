@@ -70,7 +70,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
         payment_method: method,
         notes: comment,
       }, comment.trim().length >= 3 ? comment.trim() : t('payDefaultReason'));
-      setReceipt({ buyer: String(paying.buyer_name), amount: `${money(Math.min(value, Number(paying.remain_money)))} ${t('sum')}`, method });
+      setReceipt({ buyer: String(paying.buyer_name), amount: `${money(Math.min(value, Number(paying.remain_money)))} ${t('sum')}`, method: t(method) });
       setPaying(null);
       toast(t('saved'));
       await Promise.all([reload(), onChanged()]);
@@ -123,7 +123,7 @@ export function Debts({ token, onChanged, toast }: PageProps) {
               <div>
                 <b>{row.buyer_name}</b>
                 <span className="sub">
-                  {shownBrand(row.product_name)} · {t('debtTaken')}: {money(row.amount_money)} {t('sum')}
+                  {shownBrand(row.product_name, row)} · {t('debtTaken')}: {money(row.amount_money)} {t('sum')}
                   {row.buyer_phone && <> · {row.buyer_phone}</>}
                 </span>
                 <span className="sub">

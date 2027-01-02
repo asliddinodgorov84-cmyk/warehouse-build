@@ -22,7 +22,7 @@ export class ErrorCatch extends Component<Props, State> {
       const tajik = tajikChosen();
       return (
         <div className="boot-fail" role="alert">
-          <p>{tajik ? 'Саҳифа бор нашуд. Онро нав кунед.' : 'Не удалось загрузить, обновите страницу'}</p>
+          <p>{tajik ? 'Саҳифа кушода нашуд. Онро нав кунед.' : 'Не удалось загрузить, обновите страницу'}</p>
           <button type="button" onClick={() => window.location.reload()}>
             {tajik ? 'Нав кардан' : 'Обновить'}
           </button>
