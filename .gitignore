@@ -37,3 +37,6 @@ dist/
 coverage/
 tmp/
 .temp/
+scripts/site-check/node_modules/
+scripts/site-check/artifacts/
+scripts/site-check/.env
