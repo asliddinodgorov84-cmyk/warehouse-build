@@ -237,14 +237,19 @@ export default function App() {
                 {t('serverWaking')}
               </p>
             )}
-            <input name="username" placeholder={t('login')} autoComplete="username" aria-label={t('login')} />
+            <label className="field" htmlFor="login-username">
+              <span>{t('login')}</span>
+              <input id="login-username" name="username" autoComplete="username" required />
+            </label>
+            <div className="field">
+              <label htmlFor="login-password">{t('password')}</label>
             <div className="password-field">
               <input
+                id="login-password"
                 name="password"
-                placeholder={t('password')}
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                aria-label={t('password')}
+                required
               />
               <button
                 type="button"
@@ -268,10 +273,12 @@ export default function App() {
                 )}
               </button>
             </div>
+            </div>
             {error && <p className="err">{error}</p>}
             <button className="btn wide" disabled={busy} aria-busy={busy}>
               {busy ? <><i className="btn-spin" aria-hidden="true" />{t('signingIn')}</> : t('signIn')}
             </button>
+            <p className="login-forgot">{t('forgotPassword')}</p>
           </form>
         </div>
         <Assistant desk={null} token={null} />

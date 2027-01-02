@@ -14,6 +14,7 @@ export const tg: Partial<Record<Key, string>> = {
   signInTitle: 'Воридшавӣ ба система',
   signInHint: 'Боқимонда, фурӯш, насия ва ҳисобот.',
   loginFailed: 'Номи корбар ё рамз нодуруст аст',
+  forgotPassword: 'Барои барқарор кардани рамз ба роҳбар муроҷиат кунед',
   logout: 'Хуруҷ',
   loading: 'Маълумоти анбор бор мешавад…',
   updating: 'Навсозӣ…',

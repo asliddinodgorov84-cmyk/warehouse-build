@@ -1104,6 +1104,11 @@ td .sub { display: block; margin-top: 2px; color: var(--muted); font-size: 13px;
   background: radial-gradient(ellipse at center, rgba(0, 102, 255, 0.28) 0%, rgba(0, 102, 255, 0.08) 38%, transparent 70%);
   z-index: 0;
 }
+:root[data-theme='light'] .login::before,
+:root[data-theme='light'] .form-panel::before {
+  background: none;
+}
+:root[data-theme='light'] .bg-drift { opacity: 0.28; }
 :root[data-theme='dark'] .dock button.on,
 :root[data-theme='dark'] .dock.has-pill button.on,
 :root[data-theme='dark'] .seg button.on,
@@ -1267,8 +1272,11 @@ button.primary:hover,
 }
 .login-top .install { margin-right: auto; }
 .login-top .toggles { margin-left: auto; }
-.login-top .toggles .seg button { min-width: 44px; min-height: 44px; }
+.login-top .toggles .seg { height: 44px; padding: 2px; align-items: stretch; }
+.login-top .toggles .seg button { min-width: 44px; min-height: 0; height: 100%; }
 .login-top .icon-btn { width: 44px; height: 44px; }
+.login-forgot { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }
+.login-sheet .field > label { font-size: 13px; color: var(--muted); font-weight: 500; }
 .login-top .install-btn { min-height: 44px; }
 
 @media (max-width: 640px) {
@@ -1371,6 +1379,11 @@ button.primary:hover,
   min-height: 44px;
   white-space: nowrap;
 }
+.assist-fab {
+  background: var(--field);
+  color: var(--accent);
+  border: 1px solid var(--line-strong);
+}
 .logo-skip:focus-visible, .login-logo-hit:focus-visible {
   outline: 2px solid #0066ff;
   outline-offset: 2px;
@@ -1383,9 +1396,11 @@ button.primary:hover,
 .login-logo.is-play .logo-glow { animation: logo-glow 0.4s ease-out 0.68s both; }
 .login-brand > p,
 .login-brand > span { opacity: 1; }
+.login-logo.is-play { padding-bottom: 48px; }
 .login-logo.is-play ~ p,
 .login-logo.is-play ~ span {
   opacity: 0;
+  pointer-events: none;
   transition: none;
 }
 .login-logo.is-reveal ~ p,

@@ -59,10 +59,10 @@ export function LoginLogo({ size = 68 }: { size?: number }) {
   return (
     <div className={`login-logo is-${phase}`}>
       {playing ? (
-        <button type="button" className="login-logo-hit" onClick={skip} aria-label={t('skipLogo')}>
+        <div className="login-logo-hit" onClick={skip} aria-hidden="true" tabIndex={-1}>
           <span className="logo-glow" aria-hidden="true" />
           {mark}
-        </button>
+        </div>
       ) : (
         <div className="login-logo-hit">
           <span className="logo-glow" aria-hidden="true" />
