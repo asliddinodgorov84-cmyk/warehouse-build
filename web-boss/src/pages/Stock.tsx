@@ -82,7 +82,7 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
                   <th>{t('brandCol')}</th>
                   <th className="num">{t('qty')}</th>
                   <th>{t('unit')}</th>
-                  {boss && <th className="num">{t('pricePerBag')}</th>}
+                  {boss && <th className="num">{t('priceBuyBag')}</th>}
                   <th>{t('status')}</th>
                 </tr>
               </thead>
@@ -95,7 +95,7 @@ export function Stock({ desk, token, boss, onChanged, toast }: PageProps) {
                     </td>
                     <td data-label={t('qty')} className={row.low ? 'num warn' : 'num'}>{bags(row.stockBags)}</td>
                     <td data-label={t('unit')}>{t('bags')}</td>
-                    {boss && <td data-label={t('pricePerBag')} className="num price">{row.costBag > 0 ? `${money(row.costBag)} ${t('sum')}` : '—'}</td>}
+                    {boss && <td data-label={t('priceBuyBag')} className="num price">{row.costBag > 0 ? `${money(row.costBag)} ${t('sum')}` : '—'}</td>}
                     <td data-label={t('status')}><span className={row.low ? 'pill warn' : 'pill'}>{row.low ? t('low') : t('ok')}</span></td>
                   </tr>
                 ))}

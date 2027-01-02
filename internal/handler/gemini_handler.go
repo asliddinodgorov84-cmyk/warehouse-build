@@ -20,8 +20,8 @@ func (h *Handler) geminiStatus(w http.ResponseWriter, r *http.Request) {
 		"model": model,
 	}
 	if !ready {
-		payload["message_ru"] = "Ключ Gemini не задан. Помощник работает как раньше. Добавьте GEMINI_API_KEY на сервере."
-		payload["message_uz"] = "Gemini калити йўқ. Ёрдамчи аввалгидек ишлайди. Серверга GEMINI_API_KEY қўшинг."
+		payload["message_ru"] = "Умный ответ сейчас выключен. Помощник отвечает по правилам склада."
+		payload["message_uz"] = "Ақлли жавоб ҳозир ўчирилган. Ёрдамчи омбор қоидалари бўйича жавоб беради."
 	}
 	h.respondSuccess(w, http.StatusOK, "ok", payload)
 }
@@ -29,7 +29,7 @@ func (h *Handler) geminiStatus(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) geminiPing(w http.ResponseWriter, r *http.Request) {
 	if h.gemini == nil || !h.gemini.Ready() {
 		h.respondError(w, http.StatusServiceUnavailable,
-			"Ключ Gemini не задан. Помощник работает как раньше. Добавьте GEMINI_API_KEY на сервере.",
+			"Умный ответ сейчас выключен. Помощник отвечает по правилам склада.",
 			"GEMINI_NO_KEY", nil)
 		return
 	}

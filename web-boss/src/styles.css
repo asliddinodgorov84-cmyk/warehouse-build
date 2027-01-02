@@ -449,7 +449,7 @@ tr.low td:first-child { font-weight: 700; }
   z-index: 30;
   display: flex;
   gap: 4px;
-  max-width: calc(100vw - 110px);
+  max-width: calc(100vw - 28px);
   padding: 6px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -880,6 +880,7 @@ tr.low td:first-child { font-weight: 700; }
   .bar .where, .bar .what, .bar .sum { display: none; }
   .axis, .bar .track { height: 140px; }
   .dock { left: 12px; right: 84px; bottom: calc(14px + var(--safe-bottom)); max-width: none; transform: none; animation-name: dock-in-narrow; }
+  .app { padding-bottom: calc(168px + var(--safe-bottom)); }
   .sheet { border-bottom: 0; }
   .assist { right: 10px; left: 10px; width: auto; bottom: calc(88px + var(--safe-bottom)); }
   .assist form { grid-template-columns: 1fr 1fr; }
@@ -989,7 +990,7 @@ tr.low td:first-child { font-weight: 700; }
 }
 @media (min-width: 700px) {
   .sheet::before { display: none; }
-  .sheet-backdrop.menu { place-items: start end; padding: calc(68px + var(--safe-top)) clamp(16px, 4vw, 40px) 0; background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .sheet-backdrop.menu { place-items: start end; padding: calc(68px + var(--safe-top)) clamp(16px, 4vw, 40px) 0; }
   .sheet-backdrop.menu .sheet { width: min(400px, 100%); max-height: 70vh; transform-origin: top right; animation: menu-in 0.32s var(--spring) backwards; }
 }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }

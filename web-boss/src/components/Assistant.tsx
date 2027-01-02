@@ -206,7 +206,7 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
   useEffect(() => {
     const before = shownLang.current;
     shownLang.current = lang;
-    if (before !== lang && (before === 'tg' || lang === 'tg')) {
+    if (before !== lang) {
       missingVoiceTold.current = false;
       setNotes((list) => list.map((note) => (note.draft?.error ? { ...note, draft: { ...note.draft, error: undefined } } : note)));
       for (const note of notes) {
@@ -216,8 +216,6 @@ export function Assistant({ desk, token, boss = false, onChanged, autoOpen = fal
           setNotes((list) => list.map((item) => (item.id === note.id ? { ...item, text } : item)));
         }).catch(() => { /* keep the old line */ });
       }
-    } else {
-      setNotes((list) => (list.length === 1 && list[0].role === 'bot' && !list[0].draft ? [{ ...list[0], text: say(lang, 'greet') }] : list));
     }
     stopListening();
     stopSpeech();

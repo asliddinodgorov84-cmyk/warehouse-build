@@ -335,7 +335,7 @@ export default function App() {
             ))}
           </Dock>
         )}
-        <Assistant desk={desk} token={token} boss={boss} onChanged={refresh} autoOpen={entered && boss} />
+        <Assistant desk={desk} token={token} boss={boss} onChanged={refresh} />
       </div>
     </>
   );

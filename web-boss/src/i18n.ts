@@ -41,7 +41,7 @@ const ru = {
   navClients: 'Клиенты',
   navLoaders: 'Грузчики',
 
-  hello: 'Ассалому алейкум, {name}',
+  hello: 'Здравствуйте, {name}',
   today: 'Сегодня',
   cashToday: 'Касса за сегодня',
   cashHint: 'оплачено продаж: {n}',
