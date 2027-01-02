@@ -12,6 +12,17 @@ services:
     plan: free
     region: frankfurt
     healthCheckPath: /health
+    buildFilter:
+      paths:
+        - web-boss/**
+        - cmd/**
+        - internal/**
+        - config/**
+        - Dockerfile
+        - go.mod
+        - go.sum
+        - warehouse_schema.sql
+        - render.yaml
     envVars:
       # PORT is injected by Render automatically — do not hardcode it
       - key: LOGIN_PASSWORD

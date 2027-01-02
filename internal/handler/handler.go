@@ -442,5 +442,16 @@ func (h *Handler) handleError(w http.ResponseWriter, err error, notFoundMsg stri
 // Health check
 
 func (h *Handler) healthCheck(w http.ResponseWriter, r *http.Request) {
-	h.respondJSON(w, http.StatusOK, map[string]string{"status": "ok", "time": time.Now().Format(time.RFC3339)})
+	commit := strings.TrimSpace(os.Getenv("RENDER_GIT_COMMIT"))
+	if commit == "" {
+		commit = strings.TrimSpace(os.Getenv("GIT_COMMIT"))
+	}
+	if commit == "" {
+		commit = "dev"
+	}
+	h.respondJSON(w, http.StatusOK, map[string]string{
+		"status": "ok",
+		"time":   time.Now().Format(time.RFC3339),
+		"commit": commit,
+	})
 }

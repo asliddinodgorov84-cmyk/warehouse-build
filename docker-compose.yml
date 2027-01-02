@@ -34,6 +34,8 @@ services:
       DB_NAME: warehouse
       DB_SSLMODE: disable
       LOGIN_PASSWORD: ${LOGIN_PASSWORD:-}
+      BOSS_PASSWORD: ${BOSS_PASSWORD:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       PUSH_PROVIDER: record
       DEBT_CHECK_INTERVAL: 1m
       WORKER_BATCH_SIZE: 100
