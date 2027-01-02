@@ -14,6 +14,15 @@ func saleFail(h *Handler, w http.ResponseWriter, err error, notFound string) {
 		h.respondError(w, http.StatusConflict, err.Error(), "NOT_ENOUGH_STOCK", nil)
 		return
 	}
+	if strings.Contains(err.Error(), "sales_doc_number_key") || strings.Contains(err.Error(), "receipts_doc_number_key") {
+		h.respondError(w, http.StatusConflict, "такой номер документа уже есть", "DUPLICATE", nil)
+		return
+	}
+	switch err.Error() {
+	case "loader rate is not set", "buyer is required for a credit sale", "quantity is out of range", "loader bags are out of range", "brand is hidden", "product not found", "debt already has payments":
+		h.respondError(w, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR", nil)
+		return
+	}
 	h.handleError(w, err, notFound)
 }
 
@@ -34,7 +43,7 @@ func (h *Handler) createSale(w http.ResponseWriter, r *http.Request) {
 		saleFail(h, w, err, "")
 		return
 	}
-	h.audit(r, "price", "sale", sale.ID, nil, map[string]any{"unit_price_ton": sale.UnitPriceTon, "qty_ton": sale.QtyTon})
+	h.audit(r, "create", "sale", sale.ID, nil, map[string]any{"unit_price_ton": sale.UnitPriceTon, "qty_ton": sale.QtyTon, "loader_pay": sale.LoaderPay})
 	h.respondSuccess(w, http.StatusCreated, "sale created", sale)
 }
 
@@ -61,8 +70,10 @@ func (h *Handler) getSale(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) listSales(w http.ResponseWriter, r *http.Request) {
 	page, pageSize := h.parseQuery(r)
 	search := r.URL.Query().Get("search")
+	from := r.URL.Query().Get("from")
+	to := r.URL.Query().Get("to")
 
-	sales, total, err := h.saleSvc.List(r.Context(), page, pageSize, search)
+	sales, total, err := h.saleSvc.List(r.Context(), page, pageSize, search, from, to)
 	if err != nil {
 		h.handleError(w, err, "")
 		return
@@ -144,6 +155,6 @@ func (h *Handler) cancelSale(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, err, "sale not found")
 		return
 	}
-
+	h.audit(r, "cancel", "sale", id, nil, map[string]any{"status": "cancelled"})
 	h.respondSuccess(w, http.StatusOK, "sale cancelled", nil)
 }

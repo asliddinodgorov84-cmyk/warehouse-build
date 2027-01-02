@@ -226,8 +226,10 @@ func (r *LedgerRepo) Receipts(ctx context.Context, limit int) ([]Row, error) {
 		       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg, p.sku,
 		       r.supplier_id, c.name AS supplier_name, r.qty_ton::float8 AS qty_ton, r.qty_pcs::float8 AS qty_pcs,
 		       COALESCE(r.unit_price_ton, 0)::float8 AS unit_price_ton, r.total_amount::float8 AS total_amount,
-		       r.status, COALESCE(r.notes, '') AS notes
+		       r.status, COALESCE(r.notes, '') AS notes, r.sale_price_bag::float8 AS sale_price_bag,
+		       COALESCE(r.batch_key, '') AS batch_key, COALESCE(u.full_name, u.username, '') AS created_by_name
 		FROM receipts r
+		LEFT JOIN app_users u ON u.id = r.created_by
 		JOIN products p ON p.id = r.product_id
 		JOIN counterparties c ON c.id = r.supplier_id
 		ORDER BY r.doc_date DESC, r.id DESC
@@ -440,8 +442,9 @@ func (r *LedgerRepo) Summary(ctx context.Context, from, to string) (Row, error) 
 		       c.avg_ton::float8 AS avg_cost_ton,
 		       CASE WHEN c.avg_ton IS NULL THEN NULL
 		            ELSE round(COALESCE(SUM(s.qty_ton), 0) * c.avg_ton, 2)::float8 END AS cost,
+		       COALESCE(SUM(s.loader_pay), 0)::float8 AS loader_pay,
 		       CASE WHEN c.avg_ton IS NULL THEN NULL
-		            ELSE round(COALESCE(SUM(s.total_amount), 0) - COALESCE(SUM(s.qty_ton), 0) * c.avg_ton, 2)::float8 END AS profit,
+		            ELSE round(COALESCE(SUM(s.total_amount), 0) - COALESCE(SUM(s.qty_ton), 0) * c.avg_ton - COALESCE(SUM(s.loader_pay), 0), 2)::float8 END AS profit,
 		       COALESCE(MAX(w.ton), 0)::float8 AS writeoff_ton
 		FROM products p
 		LEFT JOIN s ON s.product_id = p.id
@@ -462,7 +465,8 @@ func (r *LedgerRepo) Summary(ctx context.Context, from, to string) (Row, error) 
 		SELECT s.doc_date::text AS day, s.product_id,
 		       SUM(s.qty_ton)::float8 AS qty_ton, SUM(s.qty_pcs)::float8 AS qty_pcs,
 		       SUM(s.total_amount)::float8 AS revenue,
-		       (SUM(s.total_amount) - SUM(s.qty_ton) * MAX(c.avg_ton))::float8 AS profit
+		       SUM(s.loader_pay)::float8 AS loader_pay,
+		       (SUM(s.total_amount) - SUM(s.qty_ton) * MAX(c.avg_ton) - SUM(s.loader_pay))::float8 AS profit
 		FROM sales s
 		LEFT JOIN cost c ON c.product_id = s.product_id
 		WHERE s.status = 'posted' AND s.doc_date BETWEEN $1::date AND $2::date
@@ -472,6 +476,49 @@ func (r *LedgerRepo) Summary(ctx context.Context, from, to string) (Row, error) 
 		return nil, err
 	}
 	return Row{"from": from, "to": to, "brands": brands, "days": days}, nil
+}
+
+func (r *LedgerRepo) History(ctx context.Context, from, to, brand, person string) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT * FROM (
+			SELECT 'receipt' AS kind, r.id, r.doc_date::text AS doc_date, p.name AS product_name,
+			       COALESCE(p.name_ru, p.name) AS name_ru, COALESCE(p.name_uz, p.name) AS name_uz, COALESCE(p.name_tg, p.name) AS name_tg,
+			       r.qty_ton::float8 AS qty_ton, r.qty_pcs::float8 AS qty_pcs,
+			       r.total_amount::float8 AS amount, COALESCE(r.unit_price_ton, 0)::float8 AS unit_price_ton,
+			       c.name AS person, COALESCE(u.full_name, u.username, '') AS employee, r.status
+			FROM receipts r
+			JOIN products p ON p.id = r.product_id
+			JOIN counterparties c ON c.id = r.supplier_id
+			LEFT JOIN app_users u ON u.id = r.created_by
+			WHERE r.doc_date BETWEEN $1::date AND $2::date
+			UNION ALL
+			SELECT 'sale', s.id, s.doc_date::text, p.name,
+			       COALESCE(p.name_ru, p.name), COALESCE(p.name_uz, p.name), COALESCE(p.name_tg, p.name),
+			       s.qty_ton::float8, s.qty_pcs::float8,
+			       s.total_amount::float8, s.unit_price_ton::float8,
+			       c.name, COALESCE(u.full_name, u.username, ''), s.status
+			FROM sales s
+			JOIN products p ON p.id = s.product_id
+			JOIN counterparties c ON c.id = s.buyer_id
+			LEFT JOIN app_users u ON u.id = s.created_by
+			WHERE s.doc_date BETWEEN $1::date AND $2::date
+		) h
+		WHERE ($3 = '' OR h.product_name ILIKE '%' || $3 || '%' OR h.name_ru ILIKE '%' || $3 || '%')
+		  AND ($4 = '' OR h.person ILIKE '%' || $4 || '%' OR h.employee ILIKE '%' || $4 || '%')
+		ORDER BY h.doc_date DESC, h.id DESC
+		LIMIT 500`, from, to, strings.TrimSpace(brand), strings.TrimSpace(person))
+}
+
+func (r *LedgerRepo) LoaderReport(ctx context.Context, from, to string) ([]Row, error) {
+	return r.query(ctx, `
+		SELECT COALESCE(NULLIF(loader_name, ''), 'Без имени') AS loader_name,
+		       COALESCE(SUM(loader_bags), 0)::float8 AS bags,
+		       COALESCE(SUM(loader_pay), 0)::float8 AS pay,
+		       COUNT(*)::int AS sales_count
+		FROM sales
+		WHERE status = 'posted' AND doc_date BETWEEN $1::date AND $2::date AND loader_bags > 0
+		GROUP BY 1
+		ORDER BY pay DESC, loader_name`, from, to)
 }
 
 func (r *LedgerRepo) Clients(ctx context.Context) ([]Row, error) {

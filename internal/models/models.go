@@ -55,6 +55,8 @@ type Receipt struct {
 	QtyTon       float64   `json:"qty_ton"`
 	QtyPcs       float64   `json:"qty_pcs"`
 	UnitPriceTon *float64  `json:"unit_price_ton,omitempty"`
+	SalePriceBag *float64  `json:"sale_price_bag,omitempty"`
+	BatchKey     string    `json:"batch_key,omitempty"`
 	TotalAmount  float64   `json:"total_amount"`
 	Status       string    `json:"status"`
 	Notes        string    `json:"notes,omitempty"`
@@ -78,6 +80,11 @@ type Sale struct {
 	WarehouseID  *int64    `json:"warehouse_id,omitempty"`
 	Status       string    `json:"status"`
 	Notes        string    `json:"notes,omitempty"`
+	LoaderID     *int64    `json:"loader_id,omitempty"`
+	LoaderName   string    `json:"loader_name,omitempty"`
+	LoaderBags   float64   `json:"loader_bags"`
+	LoaderPay    float64   `json:"loader_pay"`
+	BelowCost    bool      `json:"below_cost,omitempty"`
 	CreatedBy    *int64    `json:"created_by,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
@@ -232,24 +239,28 @@ type CreateProductRequest struct {
 type CreateReceiptRequest struct {
 	DocNumber    string   `json:"doc_number" validate:"required,max=50"`
 	DocDate      string   `json:"doc_date" validate:"required"` // YYYY-MM-DD
-	SupplierID   int64    `json:"supplier_id" validate:"required"`
+	SupplierID   int64    `json:"supplier_id"`
 	ProductID    int64    `json:"product_id" validate:"required"`
 	QtyTon       float64  `json:"qty_ton" validate:"required,gt=0"`
 	UnitPriceTon *float64 `json:"unit_price_ton,omitempty"`
+	SalePriceBag *float64 `json:"sale_price_bag,omitempty"`
+	BatchKey     string   `json:"batch_key,omitempty"`
 	Notes        string   `json:"notes,omitempty"`
 }
 
 type CreateSaleRequest struct {
 	DocNumber    string  `json:"doc_number" validate:"required,max=50"`
 	DocDate      string  `json:"doc_date" validate:"required"`
-	BuyerID      int64   `json:"buyer_id" validate:"required"`
-	ProductID    int64   `json:"product_id" validate:"required"`
-	QtyTon       float64 `json:"qty_ton" validate:"required,gt=0"`
-	UnitPriceTon float64 `json:"unit_price_ton" validate:"required,gt=0"`
-	Notes        string  `json:"notes,omitempty"`
-	CreateDebt   bool    `json:"create_debt,omitempty"`
-	DebtDueAt    string  `json:"debt_due_at,omitempty"` // RFC3339 with timezone
-	WarehouseID  *int64  `json:"warehouse_id,omitempty"`
+	BuyerID      int64    `json:"buyer_id"`
+	ProductID    int64    `json:"product_id" validate:"required"`
+	QtyTon       float64  `json:"qty_ton" validate:"required,gt=0"`
+	UnitPriceTon float64  `json:"unit_price_ton" validate:"required,gt=0"`
+	Notes        string   `json:"notes,omitempty"`
+	CreateDebt   bool     `json:"create_debt,omitempty"`
+	DebtDueAt    string   `json:"debt_due_at,omitempty"` // RFC3339 with timezone
+	WarehouseID  *int64   `json:"warehouse_id,omitempty"`
+	LoaderName   string   `json:"loader_name,omitempty"`
+	LoaderBags   *float64 `json:"loader_bags,omitempty"`
 }
 
 type DebtNotice struct {

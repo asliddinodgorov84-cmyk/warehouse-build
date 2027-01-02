@@ -128,10 +128,12 @@ func (h *Handler) Routes() http.Handler {
 		// Receipts
 		r.Route("/receipts", func(r chi.Router) {
 			r.Post("/", h.createReceipt)
+			r.Post("/batch", h.createReceiptBatch)
 			r.Get("/", h.listReceipts)
 			r.Get("/{id}", h.getReceipt)
 			r.Put("/{id}", h.updateReceipt)
 			r.Delete("/{id}", h.deleteReceipt)
+			r.Post("/{id}/cancel", h.cancelReceipt)
 		})
 
 		// Sales
@@ -188,6 +190,11 @@ func (h *Handler) Routes() http.Handler {
 
 		// Loader productivity (cross-loader)
 		r.Get("/productivity", h.getProductivity)
+		r.Get("/loader-rate", h.getLoaderRate)
+		r.Get("/price-check", h.priceCheck)
+		r.Get("/history", h.history)
+		r.Get("/loader-report", h.loaderReport)
+		r.Post("/cancel-requests", h.createCancelRequest)
 
 		// Stock
 		r.Route("/stock", func(r chi.Router) {
@@ -391,7 +398,7 @@ func (h *Handler) parseQuery(r *http.Request) (page, pageSize int) {
 		}
 	}
 	if ps := r.URL.Query().Get("page_size"); ps != "" {
-		if v, err := strconv.Atoi(ps); err == nil && v > 0 && v <= 100 {
+		if v, err := strconv.Atoi(ps); err == nil && v > 0 && v <= 500 {
 			pageSize = v
 		}
 	}

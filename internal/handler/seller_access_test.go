@@ -16,7 +16,8 @@ func TestSellerCannotReadCostsDebtsOrReports(t *testing.T) {
 		{http.MethodGet, "/api/v1/ledger/debts"},
 		{http.MethodGet, "/api/v1/ledger/summary"},
 		{http.MethodGet, "/api/v1/debts"},
-		{http.MethodGet, "/api/v1/receipts"},
+		{http.MethodPost, "/api/v1/receipts/1/cancel"},
+		{http.MethodPost, "/api/v1/sales/1/cancel"},
 		{http.MethodGet, "/api/v1/sales/boss-view"},
 		{http.MethodPut, "/api/v1/ledger/debts/1/due"},
 		{http.MethodGet, "/api/v1/staff"},
@@ -39,5 +40,9 @@ func TestSellerCannotReadCostsDebtsOrReports(t *testing.T) {
 	logout := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
 	if !sellerMay(logout) {
 		t.Fatal("seller must be able to log out")
+	}
+	receipt := httptest.NewRequest(http.MethodPost, "/api/v1/receipts/batch", nil)
+	if !sellerMay(receipt) {
+		t.Fatal("seller must be able to save a receipt")
 	}
 }

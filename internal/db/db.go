@@ -25,6 +25,9 @@ var ensureSecuritySQL string
 //go:embed ensure_brands.sql
 var ensureBrandsSQL string
 
+//go:embed ensure_ops.sql
+var ensureOpsSQL string
+
 func NewPool(ctx context.Context, cfg *config.DatabaseConfig) (*pgxpool.Pool, error) {
 	poolConfig, err := pgxpool.ParseConfig(cfg.DSN())
 	if err != nil {
@@ -63,6 +66,10 @@ func NewPool(ctx context.Context, cfg *config.DatabaseConfig) (*pgxpool.Pool, er
 	if _, err := pool.Exec(ctx, ensureBrandsSQL); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("brand schema: %w", err)
+	}
+	if _, err := pool.Exec(ctx, ensureOpsSQL); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("ops schema: %w", err)
 	}
 
 	return pool, nil

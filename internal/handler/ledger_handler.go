@@ -51,9 +51,9 @@ var sellerRoutes = []struct {
 	method string
 	path   *regexp.Regexp
 }{
-	{http.MethodGet, regexp.MustCompile(`^/api/v1/(stock|products|sales)(/\d+)?/?$`)},
-	{http.MethodGet, regexp.MustCompile(`^/api/v1/(units|counterparties/buyers|tts|assistant/gemini)/?$`)},
-	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|counterparties|devices|assistant/gemini|auth/logout)/?$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/(stock|products|sales|receipts|loaders|history|loader-rate|price-check)(/\d+)?/?$`)},
+	{http.MethodGet, regexp.MustCompile(`^/api/v1/(units|counterparties/buyers|counterparties/suppliers|tts|assistant/gemini)/?$`)},
+	{http.MethodPost, regexp.MustCompile(`^/api/v1/(sales|receipts|receipts/batch|counterparties|devices|assistant/gemini|auth/logout|cancel-requests)/?$`)},
 }
 
 func sellerMay(r *http.Request) bool {
@@ -431,21 +431,48 @@ func (h *Handler) getSettings(w http.ResponseWriter, r *http.Request) {
 		h.ledgerFail(w, err)
 		return
 	}
+	rate, err := h.ledger.GetSetting(r.Context(), "loader_rate_per_bag", "")
+	if err != nil {
+		h.ledgerFail(w, err)
+		return
+	}
 	h.respondSuccess(w, http.StatusOK, "ok", map[string]string{
-		"daily_report_time": timeValue,
-		"daily_report_tz":   "Asia/Dushanbe",
+		"daily_report_time":   timeValue,
+		"daily_report_tz":     "Asia/Dushanbe",
+		"loader_rate_per_bag": rate,
 	})
 }
 
 func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		DailyReportTime string `json:"daily_report_time"`
+		DailyReportTime  string `json:"daily_report_time"`
+		LoaderRatePerBag string `json:"loader_rate_per_bag"`
 	}
 	if err := h.bindJSON(r, &req); err != nil {
 		h.respondError(w, http.StatusBadRequest, "bad json", "BAD_REQUEST", nil)
 		return
 	}
+	if strings.TrimSpace(req.LoaderRatePerBag) != "" {
+		rate, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(req.LoaderRatePerBag), ",", "."), 64)
+		if err != nil || rate <= 0 || rate > 1000000 {
+			h.respondError(w, http.StatusBadRequest, "ставка грузчика должна быть больше нуля", "BAD_REQUEST", nil)
+			return
+		}
+		if err := h.ledger.SetSetting(r.Context(), "loader_rate_per_bag", strconv.FormatFloat(rate, 'f', 2, 64)); err != nil {
+			h.ledgerFail(w, err)
+			return
+		}
+		h.audit(r, "update", "settings", 0, nil, map[string]any{"loader_rate_per_bag": rate})
+	}
 	value := strings.TrimSpace(req.DailyReportTime)
+	if value == "" {
+		current, err := h.ledger.GetSetting(r.Context(), "daily_report_time", "20:00")
+		if err != nil {
+			h.ledgerFail(w, err)
+			return
+		}
+		value = current
+	}
 	parts := strings.Split(value, ":")
 	if len(parts) != 2 {
 		h.respondError(w, http.StatusBadRequest, "время в формате ЧЧ:ММ", "BAD_REQUEST", nil)
@@ -462,8 +489,10 @@ func (h *Handler) putSettings(w http.ResponseWriter, r *http.Request) {
 		h.ledgerFail(w, err)
 		return
 	}
+	rate, _ := h.ledger.GetSetting(r.Context(), "loader_rate_per_bag", "")
 	h.respondSuccess(w, http.StatusOK, "ok", map[string]string{
-		"daily_report_time": value,
-		"daily_report_tz":   "Asia/Dushanbe",
+		"daily_report_time":   value,
+		"daily_report_tz":     "Asia/Dushanbe",
+		"loader_rate_per_bag": rate,
 	})
 }

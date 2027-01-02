@@ -20,7 +20,7 @@ func (r *LoaderRepo) Create(ctx context.Context, l *models.Loader) error {
 
 func (r *LoaderRepo) GetByID(ctx context.Context, id int64) (*models.Loader, error) {
 	l := &models.Loader{}
-	query := `SELECT id, full_name, phone, hire_date, is_active, created_at, updated_at FROM loaders WHERE id = $1`
+	query := `SELECT id, full_name, COALESCE(phone, ''), hire_date, is_active, created_at, updated_at FROM loaders WHERE id = $1`
 	err := r.pool.QueryRow(ctx, query, id).Scan(&l.ID, &l.FullName, &l.Phone, &l.HireDate, &l.IsActive, &l.CreatedAt, &l.UpdatedAt)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -29,7 +29,7 @@ func (r *LoaderRepo) GetByID(ctx context.Context, id int64) (*models.Loader, err
 }
 
 func (r *LoaderRepo) List(ctx context.Context, activeOnly bool) ([]*models.Loader, error) {
-	query := `SELECT id, full_name, phone, hire_date, is_active, created_at, updated_at FROM loaders`
+	query := `SELECT id, full_name, COALESCE(phone, ''), hire_date, is_active, created_at, updated_at FROM loaders`
 	if activeOnly {
 		query += " WHERE is_active"
 	}
